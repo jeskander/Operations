@@ -11,3 +11,8 @@ Do not edit it here: the canonical copy is in the Theatres repo (`theme/`), and 
   `--hairline`, `--accent`, `--rose`/`--amber`/`--sage` and their `-tint`s, `rgb(var(--shade) / 0.18)` for
   shadows), never literal colours, so it works in dark mode (`<html data-theme="dark">`).
 - Settings → Appearance holds the System / Light / Dark switch; Cmd/Ctrl+Shift+L toggles anywhere.
+
+## Shared patient shape
+
+`shared/patient.ts` (copied from Theatres, do not edit here) is the patient shape the other three apps share.
+Operations has no patients, so nothing here uses it yet.
