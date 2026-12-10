@@ -16,3 +16,9 @@ Do not edit it here: the canonical copy is in the Theatres repo (`theme/`), and 
 
 `shared/patient.ts` (copied from Theatres, do not edit here) is the patient shape the other three apps share.
 Operations has no patients, so nothing here uses it yet.
+
+## Shared side panel
+
+The side panel is `shared/SidePanel.tsx` with `shared/side-panel.css` (copied from Theatres, like `theme/`: do not
+edit them here). `components/Sidebar.tsx` (or the panel block in the main component) only maps this app's data to
+it: groups, rows, foot links and actions. Change how the panel looks or behaves in Theatres and sync it.

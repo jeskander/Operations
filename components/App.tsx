@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { matchLine, newId, searchText } from "@/lib/content";
+import SidePanel from "@/shared/SidePanel";
 import type { Consultant, Feedback, Filters, Operation, OperationFields, Priority, Proposal, Settings } from "@/lib/types";
 import FeedbackView from "./FeedbackView";
 import SettingsView from "./SettingsView";
@@ -450,18 +451,22 @@ export default function App() {
 
   // ---------- Other ----------
 
-  const remove = async () => {
-    if (!op) return;
-    clearTimeout(timers.current.get(op.id));
-    timers.current.delete(op.id);
+  const removeById = async (id: string) => {
+    const target = opsRef.current?.find((o) => o.id === id);
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
     try {
-      await api(`/api/operations/${op.id}`, { method: "DELETE" });
-      setOps(opsRef.current?.filter((o) => o.id !== op.id) ?? null);
-      setToast({ text: `Deleted ${op.name}` });
-      go(null);
+      await api(`/api/operations/${id}`, { method: "DELETE" });
+      setOps(opsRef.current?.filter((o) => o.id !== id) ?? null);
+      setToast({ text: `Deleted ${target?.name ?? "the operation"}` });
+      if (view?.kind === "op" && view.id === id) go(null);
     } catch (e) {
       setToast({ text: (e as Error).message });
     }
+  };
+
+  const remove = async () => {
+    if (op) await removeById(op.id);
   };
 
   const setFilter = (k: keyof Filters, v: string) => {
@@ -484,70 +489,63 @@ export default function App() {
   return (
     <div className="shell" data-view={view ? "op" : "list"} data-sidebar={sidebarHidden ? "hidden" : undefined}>
       <aside className="sidebar">
-        <div className="sidebar-head">
-          <span className="wordmark">Operations</span>
-        </div>
-        <input id="search" className="search" type="search" placeholder="Search everything" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {creating ? (
-          <form
-            className="new-op-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              create();
-            }}
-          >
-            <input id="new-name" className="input" placeholder="Operation name" autoFocus value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} />
-            <select id="new-region" className="select" value={creating.region} onChange={(e) => setCreating({ ...creating, region: e.target.value })}>
-              {settings.groups.map((r) => (
-                <option key={r}>{r}</option>
-              ))}
-            </select>
-            <div className="new-op-actions">
-              <button type="button" className="mono-btn" onClick={() => setCreating(null)}>
-                Cancel
-              </button>
-              <button className="mono-btn" data-primary="" disabled={!creating.name.trim()}>
-                Create
-              </button>
-            </div>
-          </form>
-        ) : (
-          <button className="new-op" onClick={() => setCreating({ name: query.trim(), region: settings.groups[0] ?? "Other" })}>
-            <span className="plus">+</span> New operation
-          </button>
-        )}
-
-        <nav className="groups">
-          {!ops && !loadError && <p className="empty-list reading">Loading…</p>}
-          {loadError && <p className="empty-list">{loadError}</p>}
-          {ops && !groups.length && <p className="empty-list">{query ? "Nothing matches." : "No operations yet."}</p>}
-          {groups.map(([region, list]) => (
-            <div key={region} className="group">
-              <p className="label">{region}</p>
-              {list.map((o) => {
-                const hit = query.trim() ? matchLine(o, query.trim()) : null;
-                return (
-                  <button key={o.id} className="op-row" aria-current={view?.kind === "op" && view.id === o.id ? true : undefined} onClick={() => go({ kind: "op", id: o.id })}>
-                    <span className="op-name">{o.name}</span>
-                    {(hit || o.subtitle) && <span className="op-sub">{hit ?? o.subtitle}</span>}
+        <SidePanel
+          app="operations"
+          newLabel="New operation"
+          onNew={() => {
+            setSidebarHidden(false);
+            go(null);
+            setCreating({ name: query.trim(), region: settings.groups[0] ?? "Other" });
+          }}
+          newSlot={
+            creating && (
+              <form
+                className="new-op-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  create();
+                }}
+              >
+                <input id="new-name" className="input" placeholder="Operation name" autoFocus value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} />
+                <select id="new-region" className="select" value={creating.region} onChange={(e) => setCreating({ ...creating, region: e.target.value })}>
+                  {settings.groups.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+                <div className="new-op-actions">
+                  <button type="button" className="mono-btn" onClick={() => setCreating(null)}>
+                    Cancel
                   </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="sidebar-foot">
-          <button className="mono-btn" aria-current={view?.kind === "feedback" || undefined} onClick={() => go({ kind: "feedback" })}>
-            Feedback
-          </button>
-          <button className="mono-btn" aria-current={view?.kind === "settings" || undefined} onClick={() => go({ kind: "settings" })}>
-            Settings
-          </button>
-          <button className="mono-btn" onClick={lock}>
-            Lock
-          </button>
-        </div>
+                  <button className="mono-btn" data-primary="" disabled={!creating.name.trim()}>
+                    Create
+                  </button>
+                </div>
+              </form>
+            )
+          }
+          searchId="search"
+          searchPlaceholder="Search everything"
+          query={query}
+          onQuery={setQuery}
+          listLabel="Operations"
+          groups={groups.map(([region, list]) => ({
+            key: region,
+            label: region,
+            rows: list.map((o) => ({ id: o.id, name: o.name, lines: [(query.trim() ? matchLine(o, query.trim()) : null) ?? o.subtitle] })),
+          }))}
+          empty={!ops && !loadError ? "Loading…" : (loadError ?? undefined)}
+          selectedId={view?.kind === "op" ? view.id : null}
+          onSelect={(id) => go({ kind: "op", id })}
+          page={view?.kind === "feedback" || view?.kind === "settings" ? view.kind : null}
+          links={[
+            { id: "feedback", label: "Feedback", count: feedback?.filter((f) => f.priority === "P1" && !f.doneAt).length, urgent: true },
+            { id: "settings", label: "Settings" },
+            { id: "signout", label: "Sign out" },
+          ]}
+          onPage={(id) => (id === "signout" ? lock() : go({ kind: id as "feedback" | "settings" }))}
+          onDelete={removeById}
+          deletes="this operation and everything on its page"
+        />
       </aside>
 
       <main className="main" ref={mainRef}>

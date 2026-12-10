@@ -1,0 +1,619 @@
+/*
+ * The shared side panel (shared/SidePanel.tsx). Canonical copy in Theatres; copied to every app.
+ * Self-contained: only theme.css tokens, and every class starts with sp-. The app's own <aside>
+ * places it (width, border, the phone drawer); this fills it.
+ */
+
+.sp {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  text-align: left;
+}
+
+.sp button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.sp ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp h2,
+.sp p,
+.sp .label {
+  margin: 0;
+}
+
+/* ---------- The app's name, which switches app ---------- */
+
+.sp-head {
+  position: relative;
+  padding: 1.6rem 1.5rem 1.4rem;
+}
+
+.sp .sp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: -0.3rem -0.45rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink);
+  transition: background 0.15s;
+}
+
+.sp-switch:hover,
+.sp-switch[aria-expanded="true"] {
+  background: var(--paper-2);
+}
+
+.sp-switch svg {
+  color: var(--graphite);
+  transition: transform 0.25s var(--ease);
+}
+
+.sp-switch[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* ---------- Menus: the app switcher and a row's options ---------- */
+
+.sp-pop,
+.sp-menu {
+  position: absolute;
+  z-index: 30;
+  width: 13.5rem;
+  padding: 0.3rem;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(var(--shade) / 0.08);
+}
+
+.sp-pop {
+  top: 3.3rem;
+  left: 1rem;
+}
+
+.sp-menu {
+  top: 2.4rem;
+  left: 1.4rem;
+}
+
+.sp .sp-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  border-radius: 5px;
+  font-size: 0.88rem;
+  color: var(--ink);
+  transition: background 0.15s;
+}
+
+.sp-menu-item:hover {
+  background: var(--paper-2);
+}
+
+.sp .sp-danger {
+  color: var(--rose);
+}
+
+.sp-danger[data-confirm] {
+  background: var(--rose-tint);
+  font-weight: 500;
+}
+
+.sp-menu-note {
+  margin: 0.3rem 0.6rem 0.4rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--graphite);
+}
+
+/* Menus appear softly, a short fade and a 3px drop, and leave the same way a little quicker. */
+@keyframes sp-appear {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes sp-leave {
+  to {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.sp-menu,
+.sp-pop {
+  animation: sp-appear 0.14s ease-out both;
+}
+
+.sp-menu[data-closing],
+.sp-pop[data-closing] {
+  animation: sp-leave 0.12s ease-in both;
+  pointer-events: none;
+}
+
+/* ---------- New, then search ---------- */
+
+.sp .sp-new {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0 0.75rem 0.75rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.sp-new:hover,
+.sp-new[data-active] {
+  background: var(--paper-2);
+  border-color: transparent;
+}
+
+.sp-plus {
+  width: 1ch;
+  font-family: var(--mono);
+  color: var(--graphite);
+}
+
+.sp-search {
+  position: relative;
+  margin: 0 0.75rem 1.25rem;
+}
+
+.sp-search svg {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  margin-top: -8px;
+  color: var(--graphite);
+  pointer-events: none;
+}
+
+.sp .sp-search input {
+  display: block;
+  width: 100%;
+  height: 2.5rem;
+  margin: 0;
+  padding: 0 3rem 0 2.25rem;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.92rem;
+  outline: none;
+  box-shadow: none;
+  transition: border-color 0.2s, background 0.2s;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.sp .sp-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.sp .sp-search input::placeholder {
+  color: var(--graphite);
+}
+
+.sp .sp-search input:focus {
+  border-color: var(--graphite);
+  background: var(--surface);
+}
+
+.sp-search-hint {
+  position: absolute;
+  right: 0.7rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+/* ---------- The list ---------- */
+
+.sp-groups {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0.75rem 2rem;
+}
+
+.sp-empty {
+  margin: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+  color: var(--graphite);
+}
+
+.sp-group + .sp-group {
+  margin-top: 1.6rem;
+}
+
+.sp .sp-group-label {
+  padding: 0 0.75rem 0.5rem 1.75rem;
+}
+
+/* Today stands out. */
+.sp-group-label[data-today] {
+  color: var(--ink);
+}
+
+.sp-item {
+  position: relative;
+}
+
+.sp .sp-row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0.55rem 0.75rem 0.55rem 1.75rem;
+  border-radius: 6px;
+  color: var(--ink);
+  transition: background 0.2s;
+  /* Rows open their options on a long press, so the phone mustn't select text or show its own menu. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.sp-row:hover,
+.sp-row[aria-current] {
+  background: var(--paper-2);
+}
+
+.sp-name {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.sp-name > span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sp-busy {
+  color: var(--graphite);
+  font-weight: 400;
+  animation: sp-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes sp-breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.sp-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.82rem;
+  color: var(--graphite);
+}
+
+.sp-line-mono {
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+/* Rose: this needs you. */
+.sp-needs-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rose);
+}
+
+/* ---------- The grip: click for options, hold and drag to move ---------- */
+
+.sp .sp-grip {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  left: 0.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.75rem;
+  border-radius: 5px;
+  color: var(--graphite);
+  opacity: 0.35;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.sp-item:hover .sp-grip,
+.sp-item[data-selected] .sp-grip,
+.sp-item[data-menu] .sp-grip,
+.sp-grip:focus-visible {
+  opacity: 1;
+}
+
+.sp-grip:hover,
+.sp-item[data-menu] .sp-grip {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Touch screens have no hover: the grip stays a little stronger. */
+@media (hover: none) {
+  .sp .sp-grip {
+    opacity: 0.55;
+  }
+}
+
+/* The row being moved lifts a little. */
+.sp-item[data-dragging] {
+  z-index: 3;
+}
+
+.sp-item[data-dragging] .sp-row {
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgb(var(--shade) / 0.12);
+}
+
+.sp-item[data-dragging] .sp-grip {
+  opacity: 1;
+  cursor: grabbing;
+}
+
+.sp[data-dragging] {
+  cursor: grabbing;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* ---------- Past days fold into Earlier ---------- */
+
+.sp-earlier {
+  margin-top: 1.6rem;
+}
+
+.sp .sp-earlier-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.35rem 0.75rem 0.35rem 0.45rem;
+  border-radius: 6px;
+  color: var(--graphite);
+  transition: background 0.15s;
+}
+
+.sp-earlier-toggle:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+
+.sp .sp-earlier-toggle:disabled {
+  cursor: default;
+}
+
+.sp-earlier-toggle svg {
+  transform: rotate(-90deg);
+  transition: transform 0.2s var(--ease);
+}
+
+.sp-earlier-toggle[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.sp-earlier-toggle .label {
+  padding: 0;
+}
+
+.sp-earlier-count {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--graphite);
+}
+
+.sp-earlier-list {
+  margin-top: 0.6rem;
+  animation: sp-appear 0.18s ease-out both;
+}
+
+.sp-earlier-list .sp-group + .sp-group {
+  margin-top: 1.2rem;
+}
+
+/* ---------- The foot: three links, the rest behind More (opens upwards) ---------- */
+
+.sp-foot {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.75rem 1rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.sp .sp-link {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+.sp-link:hover,
+.sp-link[data-active] {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.sp-link .priority,
+.sp-count {
+  margin-left: auto;
+}
+
+.sp-count {
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--paper-2);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  color: var(--graphite);
+}
+
+.sp-foot-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.22s var(--ease), opacity 0.18s ease-out;
+}
+
+.sp-foot-more > div {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.sp-foot-more[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.sp-foot-more:not([data-open]) {
+  visibility: hidden;
+  transition: grid-template-rows 0.22s var(--ease), opacity 0.18s ease-out, visibility 0s 0.22s;
+}
+
+.sp .sp-foot-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.75rem;
+  border-radius: 6px;
+  color: var(--graphite);
+}
+
+.sp-foot-toggle:hover:not(:disabled) {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.sp .sp-foot-toggle:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.sp-foot-toggle .label {
+  padding: 0;
+  color: inherit;
+}
+
+.sp-foot-toggle svg {
+  margin-left: auto;
+  transform: rotate(180deg);
+  transition: transform 0.2s var(--ease);
+}
+
+.sp-foot-toggle[aria-expanded="true"] svg {
+  transform: none;
+}
+
+/* Short screens (a phone): a tighter foot leaves more room for the list. */
+@media (max-height: 760px) {
+  .sp .sp-link {
+    padding-top: 0.45rem;
+    padding-bottom: 0.45rem;
+  }
+}
+
+/* ---------- Settings: what a patient row shows ---------- */
+
+.sp-line-choice + .sp-line-choice {
+  margin-top: 1.1rem;
+}
+
+.sp-line-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+  color: var(--graphite);
+}
+
+.sp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.sp-chips button {
+  margin: 0;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: none;
+  color: var(--graphite);
+  font: inherit;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.sp-chips button:hover {
+  color: var(--ink);
+}
+
+.sp-chips button[aria-checked="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-menu,
+  .sp-pop,
+  .sp-earlier-list,
+  .sp-busy {
+    animation: none;
+  }
+
+  .sp-foot-more,
+  .sp-foot-more:not([data-open]) {
+    transition: none;
+  }
+}
