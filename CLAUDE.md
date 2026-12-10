@@ -1,5 +1,7 @@
 ## Shared theme
 
+Read `theme/DESIGN.md` (the design charter) before designing anything.
+
 `theme/` (theme.css, theme.ts, ThemeSwitch.tsx) is shared by Theatres, On Call, Operations and Clinic.
 Do not edit it here: the canonical copy is in the Theatres repo (`theme/`), and its
 `scripts/sync-theme.sh` copies it to every app. If the theme needs a change, make it there.
