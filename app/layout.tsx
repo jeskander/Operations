@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import "@/theme/theme.css";
 import "./globals.css";
+import { THEME_SCRIPT } from "@/theme/theme";
 
 export const metadata: Metadata = {
   title: "Operations",
@@ -16,11 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en-GB" suppressHydrationWarning>
       <head>
         {/* The theme chosen on this device, before anything paints. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem("op-theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}`,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <link rel="preconnect" href="https://api.fontshare.com" />
         <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />

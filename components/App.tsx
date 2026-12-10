@@ -161,16 +161,6 @@ export default function App() {
   // ---------- Notion's app-wide keys ----------
 
   const [sidebarHidden, setSidebarHidden] = useState(false);
-  const [dark, setDark] = useState(false);
-  useEffect(() => setDark(document.documentElement.dataset.theme === "dark"), []);
-  const setTheme = (on: boolean) => {
-    setDark(on);
-    document.documentElement.dataset.theme = on ? "dark" : "light";
-    try {
-      localStorage.setItem("op-theme", on ? "dark" : "light");
-    } catch {}
-  };
-
   const focusSearch = () => {
     setSidebarHidden(false);
     if (window.matchMedia("(max-width: 820px)").matches) go(null);
@@ -196,9 +186,6 @@ export default function App() {
     } else if (k === "\\") {
       e.preventDefault();
       setSidebarHidden((v) => !v);
-    } else if (k === "l" && e.shiftKey) {
-      e.preventDefault();
-      setTheme(!dark);
     } else if (k === "n" && !e.shiftKey) {
       // Browsers may keep Cmd+N for a new window; where they let it through, it starts a new operation.
       e.preventDefault();
@@ -573,8 +560,6 @@ export default function App() {
             onSave={saveSettings}
             onLock={lock}
             onBack={back}
-            dark={dark}
-            onDark={setTheme}
             mode={mode}
             onMode={setMode}
           />

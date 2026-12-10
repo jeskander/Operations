@@ -3,21 +3,20 @@
 import { useState } from "react";
 import type { Settings } from "@/lib/types";
 import VersionSwitch, { type Version } from "./VersionSwitch";
+import ThemeSwitch from "@/theme/ThemeSwitch";
 
 type Props = {
   settings: Settings;
   onSave: (s: Settings) => Promise<void>;
   onLock: () => void;
   onBack: () => void;
-  dark: boolean;
-  onDark: (on: boolean) => void;
   mode: Version;
   onMode: (m: Version) => void;
 };
 
 const toLines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
 
-export default function SettingsView({ settings, onSave, onLock, onBack, dark, onDark, mode, onMode }: Props) {
+export default function SettingsView({ settings, onSave, onLock, onBack, mode, onMode }: Props) {
   const [instructions, setInstructions] = useState(settings.instructions);
   const [parts, setParts] = useState(settings.parts.join("\n"));
   const [groups, setGroups] = useState(settings.groups.join("\n"));
@@ -108,15 +107,8 @@ export default function SettingsView({ settings, onSave, onLock, onBack, dark, o
 
         <div className="setting">
           <p className="label">Appearance</p>
-          <p className="hint">On this device. Cmd/Ctrl+Shift+L switches it anywhere.</p>
-          <div className="chips">
-            <button type="button" className="chip" aria-pressed={!dark} onClick={() => onDark(false)}>
-              Light
-            </button>
-            <button type="button" className="chip" aria-pressed={dark} onClick={() => onDark(true)}>
-              Dark
-            </button>
-          </div>
+          <p className="hint">On this device. System follows the device. Cmd/Ctrl+Shift+L switches light and dark anywhere.</p>
+          <ThemeSwitch hint={false} />
         </div>
 
         <div className="setting">

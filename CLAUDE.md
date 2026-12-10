@@ -1,0 +1,11 @@
+## Shared theme
+
+`theme/` (theme.css, theme.ts, ThemeSwitch.tsx) is shared by Theatres, On Call, Operations and Clinic.
+Do not edit it here: the canonical copy is in the Theatres repo (`theme/`), and its
+`scripts/sync-theme.sh` copies it to every app. If the theme needs a change, make it there.
+
+- Colours, fonts, `.label`, `.text-button`, `.priority` chips and the theme switch come from `theme/theme.css`.
+- Write this app's own CSS with the tokens (`--paper`, `--surface`, `--lift`, `--ink`, `--graphite`,
+  `--hairline`, `--accent`, `--rose`/`--amber`/`--sage` and their `-tint`s, `rgb(var(--shade) / 0.18)` for
+  shadows), never literal colours, so it works in dark mode (`<html data-theme="dark">`).
+- Settings → Appearance holds the System / Light / Dark switch; Cmd/Ctrl+Shift+L toggles anywhere.
