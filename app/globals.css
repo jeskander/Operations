@@ -279,19 +279,44 @@ a {
   display: none;
 }
 
+.scrim {
+  display: none;
+}
+
 @media (max-width: 820px) {
   .shell {
     grid-template-columns: 1fr;
   }
 
-  .shell[data-view="op"] .sidebar,
-  .shell[data-view="list"] .main {
-    display: none;
+  /* The list slides in from the left over the page, as in the other apps. */
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    width: min(var(--sidebar), 85vw);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateX(-100%);
+    transition: transform 0.45s var(--ease);
   }
 
-  .sidebar {
-    border-right: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+  .shell[data-drawer] .sidebar {
+    transform: none;
+  }
+
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: rgb(var(--shade) / 0.12);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+  }
+
+  .shell[data-drawer] .scrim {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .back {

@@ -140,17 +140,26 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // On a phone the list is a drawer that slides in from the left, as in the other apps.
+  const [drawer, setDrawer] = useState(false);
+  const narrow = () => window.matchMedia("(max-width: 820px)").matches;
+  // With nothing open there's nothing behind the drawer, so it stays open.
+  useEffect(() => setDrawer(!view && narrow()), [view]);
+
   const go = (next: View) => {
     const url = urlOf(next);
     if (url !== window.location.pathname + window.location.search) window.history.pushState(null, "", url);
     setView(next);
+    setDrawer(!next && narrow());
     setTab("steps");
     setSaveState("idle");
     mainRef.current?.scrollTo(0, 0);
   };
 
+  // "← Operations" opens the list: the drawer on a phone, the previous page on a computer.
   const back = () => {
-    if (window.history.length > 1) window.history.back();
+    if (narrow()) setDrawer(true);
+    else if (window.history.length > 1) window.history.back();
     else go(null);
   };
 
@@ -164,7 +173,7 @@ export default function App() {
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const focusSearch = () => {
     setSidebarHidden(false);
-    if (window.matchMedia("(max-width: 820px)").matches) go(null);
+    if (narrow()) setDrawer(true);
     requestAnimationFrame(() => {
       const el = document.getElementById("search") as HTMLInputElement | null;
       el?.focus();
@@ -487,7 +496,7 @@ export default function App() {
 
 
   return (
-    <div className="shell" data-view={view ? "op" : "list"} data-sidebar={sidebarHidden ? "hidden" : undefined}>
+    <div className="shell" data-drawer={drawer || undefined} data-sidebar={sidebarHidden ? "hidden" : undefined}>
       <aside className="sidebar">
         <SidePanel
           app="operations"
@@ -547,6 +556,8 @@ export default function App() {
           deletes="this operation and everything on its page"
         />
       </aside>
+
+      <div className="scrim" onClick={() => view && setDrawer(false)} />
 
       <main className="main" ref={mainRef}>
         {view?.kind === "feedback" && <FeedbackView items={feedback} onAdd={addFeedback} onUpdate={updateFeedback} onDelete={deleteFeedback} onBack={back} />}
