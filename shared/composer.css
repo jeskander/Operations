@@ -321,4 +321,8 @@
     flex-basis: 100%;
     padding: 0 4px;
   }
+  /* When the tools and send don't fit on one line, mic and send keep to the right. */
+  .cx .cx-actions {
+    margin-left: auto;
+  }
 }
