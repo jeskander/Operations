@@ -36,4 +36,5 @@ and dictation is `shared/useDictation.ts`; copied from Theatres like `theme/`: d
 - `shared/vocab.ts` holds the built-in specialty words.
 - Every box that takes files has the same three: paperclip (Word, PDF, text or an image), photo (the gallery) and
   camera (phones only). `shared/useFileReading.ts` reads them into text via `app/api/read`, one line over
-  `shared/reading.ts` (the app may pass its own screenshot or PDF reader; Word needs `mammoth`).
+  `shared/reading.ts`, the same in every app: screenshots Tesseract first, Claude when that reading is poor; PDFs
+  Claude; Word `mammoth` (needs `tesseract.js` and `mammoth`, Tesseract traced into `/api/read` in next.config.ts).

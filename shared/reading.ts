@@ -1,9 +1,13 @@
 /*
  * Server side of the shared file reading (canonical copy in Theatres): every input box takes
  * screenshots, photos, Word, PDF and text the same way. app/api/read/route.ts in each app is one
- * line over readRoute. An app can pass its own screenshot or PDF reader (e.g. Tesseract first,
- * Claude when that reading is poor); otherwise Claude reads them. Word needs the mammoth package.
+ * line over readRoute. Screenshots and photos: Tesseract first (free and fast), Claude when that
+ * reading looks poor. PDFs: Claude. Word: mammoth. Every app reads them the same way.
+ * Needs tesseract.js and mammoth, with tesseract.js in serverExternalPackages and its files traced
+ * into /api/read (next.config.ts).
  */
+
+import os from "os";
 
 const MODEL = "claude-sonnet-5-6";
 
@@ -33,6 +37,55 @@ export const claudeReadImage = (mediaType: ImageType, base64: string) =>
 
 export const claudeReadPdf = (base64: string) =>
   claudeRead({ type: "document", source: { type: "base64", media_type: "application/pdf", data: base64 } }, "Transcribe all the text in this document.");
+
+// ---------- Screenshots: Tesseract first, Claude when its reading is poor ----------
+
+/** Page confidence (0–100) required to accept Tesseract without Claude. */
+const MIN_CONFIDENCE = 72;
+/** Minimum trimmed characters for a usable reading. */
+const MIN_CHARS = 40;
+/** Share of non-space characters that must be letters or digits. */
+const MIN_ALNUM_RATIO = 0.45;
+
+type Recognise = (image: Buffer) => Promise<{ data: { text?: string; confidence?: number } }>;
+let worker: Promise<{ recognize: Recognise }> | null = null;
+let chain: Promise<unknown> = Promise.resolve();
+
+function tesseract() {
+  // Language data is fetched once and cached in /tmp, the only writable place on Vercel.
+  worker ??= import("tesseract.js")
+    .then(({ createWorker }) => createWorker("eng", 1, { cachePath: os.tmpdir() }) as unknown as Promise<{ recognize: Recognise }>)
+    .catch((e) => {
+      worker = null;
+      throw e;
+    });
+  return worker;
+}
+
+/** One worker isn't safe to use concurrently, so readings queue. */
+function recognise(image: Buffer) {
+  const run = chain.then(async () => (await tesseract()).recognize(image));
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+function acceptable(text: string, confidence: number): boolean {
+  const chars = text.replace(/\s+/g, "");
+  if (text.trim().length < MIN_CHARS || confidence < MIN_CONFIDENCE || !chars.length) return false;
+  const alnum = [...chars].filter((c) => /[A-Za-z0-9]/.test(c)).length;
+  return alnum / chars.length >= MIN_ALNUM_RATIO;
+}
+
+export async function readImage(mediaType: ImageType, base64: string): Promise<string> {
+  try {
+    const { data } = await recognise(Buffer.from(base64, "base64"));
+    const text = (data.text ?? "").replace(/\n{3,}/g, "\n\n").trim();
+    if (acceptable(text, data.confidence ?? 0)) return text;
+  } catch {
+    // Tesseract unavailable or failed: Claude reads it.
+  }
+  return claudeReadImage(mediaType, base64);
+}
 
 const decode = (s: string) =>
   s
@@ -71,13 +124,8 @@ async function readWord(base64: string): Promise<string> {
   return htmlToText(value);
 }
 
-type ReadOptions = {
-  image?: (mediaType: ImageType, base64: string) => Promise<string>;
-  pdf?: (base64: string) => Promise<string>;
-};
-
-/** POST { kind, mediaType?, data } → { text }. */
-export function readRoute({ image = claudeReadImage, pdf = claudeReadPdf }: ReadOptions = {}) {
+/** POST { kind, mediaType?, data } → { text }. The same in every app. */
+export function readRoute() {
   const POST = async (req: Request) => {
     const body = (await req.json().catch(() => null)) as { kind?: ReadKind; mediaType?: string; data?: string } | null;
     const data = body?.data;
@@ -87,8 +135,8 @@ export function readRoute({ image = claudeReadImage, pdf = claudeReadPdf }: Read
       if (body.kind === "image") {
         const type = IMAGE_TYPES.find((t) => t === body.mediaType);
         if (!type) return Response.json({ error: "Use a JPEG, PNG, GIF or WebP image." }, { status: 400 });
-        text = await image(type, data);
-      } else if (body.kind === "pdf") text = await pdf(data);
+        text = await readImage(type, data);
+      } else if (body.kind === "pdf") text = await claudeReadPdf(data);
       else if (body.kind === "docx") text = await readWord(data);
       else if (body.kind === "txt") text = Buffer.from(data, "base64").toString("utf8").trim();
       else return Response.json({ error: "This kind of file can't be read. Use Word, PDF, text or an image." }, { status: 400 });
