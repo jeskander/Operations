@@ -34,3 +34,6 @@ and dictation is `shared/useDictation.ts`; copied from Theatres like `theme/`: d
   optional Claude Haiku clean-up, off by default. The surgeon's own words and the clean-up switch are in the
   `shared_settings` table, shared by all four apps (Settings → Dictation, `shared/DictationSettings.tsx`).
 - `shared/vocab.ts` holds the built-in specialty words.
+- Every box that takes files has the same three: paperclip (Word, PDF, text or an image), photo (the gallery) and
+  camera (phones only). `shared/useFileReading.ts` reads them into text via `app/api/read`, one line over
+  `shared/reading.ts` (the app may pass its own screenshot or PDF reader; Word needs `mammoth`).

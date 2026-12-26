@@ -302,3 +302,23 @@
   outline: 1px solid var(--graphite);
   outline-offset: 1px;
 }
+
+.cx .cx-accessory {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* On a phone the app's own controls get their own line, so the mic and send always fit. */
+@media (max-width: 600px) {
+  .cx .cx-bar {
+    flex-wrap: wrap;
+  }
+  .cx .cx-accessory {
+    order: -1;
+    flex-basis: 100%;
+    padding: 0 4px;
+  }
+}

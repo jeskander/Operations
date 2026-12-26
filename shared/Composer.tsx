@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { Dictation } from "./useDictation";
+import { FILE_ACCEPT } from "./useFileReading";
 
 /*
  * The shared input box of Theatres, On Call, Operations and Clinic (canonical copy in Theatres).
@@ -18,6 +19,7 @@ const ICONS = {
   send: "M12 19V5M6 11l6-6 6 6",
   close: "M7 7l10 10M17 7L7 17",
   doc: "M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5",
+  photo: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9.5h.01",
 } as const;
 
 function Icon({ name, size = 18 }: { name: keyof typeof ICONS; size?: number }) {
@@ -44,13 +46,11 @@ type Props = {
   empty: boolean;
   files?: ComposerFile[];
   onRemoveFile?: (id: string) => void;
-  /** Files from the paperclip, the camera, a drop or a paste. Leave out for a box that takes none. */
+  /**
+   * Files from the paperclip (any file), photo (the gallery), camera (phones), a drop or a paste.
+   * Every box that takes files has all three. Leave out for a box that takes none.
+   */
   onAddFiles?: (files: File[]) => void;
-  /** What the paperclip takes. Default images. */
-  accept?: string;
-  attachLabel?: string;
-  /** A camera button on phones, for photographing films or wounds. */
-  camera?: boolean;
   /** Leave out for a box without a send button, e.g. notes. */
   onSend?: () => void;
   canSend?: boolean;
@@ -80,9 +80,6 @@ export default function Composer({
   files = [],
   onRemoveFile,
   onAddFiles,
-  accept = "image/*",
-  attachLabel = "Add a screenshot or file",
-  camera,
   onSend,
   canSend,
   sendLabel = "Send",
@@ -98,6 +95,7 @@ export default function Composer({
   const mic = useRef<HTMLButtonElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const d = dictation;
   const live = d?.state === "recording" || d?.state === "starting";
@@ -135,11 +133,11 @@ export default function Composer({
     if (picked.length && onAddFiles) onAddFiles(picked);
   };
 
-  const fileInput = (ref: React.RefObject<HTMLInputElement | null>, capture?: boolean) => (
+  const fileInput = (ref: React.RefObject<HTMLInputElement | null>, accept: string, capture?: boolean) => (
     <input
       ref={ref}
       type="file"
-      accept={capture ? "image/*" : accept}
+      accept={accept}
       multiple={!capture}
       capture={capture ? "environment" : undefined}
       hidden
@@ -258,19 +256,24 @@ export default function Composer({
       <div className="cx-bar">
         <div className="cx-tools">
           {onAddFiles && (
-            <button type="button" className="cx-icon" aria-label={attachLabel} title={attachLabel} disabled={disabled} onClick={() => fileRef.current?.click()}>
-              <Icon name="attach" />
-            </button>
+            <>
+              <button type="button" className="cx-icon" aria-label="Add a file" title="Add a file: Word, PDF, text or an image" disabled={disabled} onClick={() => fileRef.current?.click()}>
+                <Icon name="attach" />
+              </button>
+              <button type="button" className="cx-icon" aria-label="Add a photo" title="Add a photo or screenshot" disabled={disabled} onClick={() => photoRef.current?.click()}>
+                <Icon name="photo" />
+              </button>
+              <button type="button" className="cx-icon cx-camera" aria-label="Take a photo" title="Take a photo" disabled={disabled} onClick={() => cameraRef.current?.click()}>
+                <Icon name="camera" />
+              </button>
+              {fileInput(fileRef, FILE_ACCEPT)}
+              {fileInput(photoRef, "image/*")}
+              {fileInput(cameraRef, "image/*", true)}
+            </>
           )}
-          {onAddFiles && camera && (
-            <button type="button" className="cx-icon cx-camera" aria-label="Take a photo" title="Take a photo" disabled={disabled} onClick={() => cameraRef.current?.click()}>
-              <Icon name="camera" />
-            </button>
-          )}
-          {onAddFiles && fileInput(fileRef)}
-          {onAddFiles && camera && fileInput(cameraRef, true)}
-          {accessory}
         </div>
+
+        {accessory && <div className="cx-accessory">{accessory}</div>}
 
         <div className="cx-status label" data-tone={tone} aria-live="polite">
           {line}

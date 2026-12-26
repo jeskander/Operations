@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Composer, { readDraft, writeDraft } from "@/shared/Composer";
 import { useDictation } from "@/shared/useDictation";
+import { fromLabel, useFileReading } from "@/shared/useFileReading";
 
 type Props = {
   placeholder: string;
@@ -68,7 +69,17 @@ export default function AskBar({
       }),
   });
 
-  const canSend = !!text.trim() && !busy;
+  // Screenshots, photos, Word, PDF and text are read into the box.
+  const reader = useFileReading({
+    onText: (read, file) =>
+      setText((t) => {
+        const v = `${t.trimEnd()}${t.trim() ? "\n\n" : ""}${fromLabel(file)}:\n${read}`;
+        writeDraft(key, v);
+        return v;
+      }),
+  });
+
+  const canSend = !!text.trim() && !busy && reader.reading === 0;
   const send = () => {
     const v = text.trim();
     if (!v || busy || dictation.state !== "idle" || dictation.waiting > 0)
@@ -83,8 +94,9 @@ export default function AskBar({
         compact
         dictation={dictation}
         empty={!text.trim()}
-        status={note}
-        statusTone={error ? "error" : busy ? "busy" : undefined}
+        onAddFiles={(files) => void reader.read(files)}
+        status={reader.reading > 0 ? "Reading…" : (reader.error ?? note)}
+        statusTone={reader.reading > 0 || (busy && !reader.error) ? "busy" : reader.error || error ? "error" : undefined}
         onSend={send}
         canSend={canSend}
       >
