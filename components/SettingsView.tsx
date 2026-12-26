@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Settings } from "@/lib/types";
 import VersionSwitch, { type Version } from "./VersionSwitch";
 import ThemeSwitch from "@/theme/ThemeSwitch";
+import DictationSettings from "@/shared/DictationSettings";
 
 type Props = {
   settings: Settings;
@@ -20,21 +21,19 @@ export default function SettingsView({ settings, onSave, onLock, onBack, mode, o
   const [instructions, setInstructions] = useState(settings.instructions);
   const [parts, setParts] = useState(settings.parts.join("\n"));
   const [groups, setGroups] = useState(settings.groups.join("\n"));
-  const [vocab, setVocab] = useState(settings.vocab.join("\n"));
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
 
   const changed =
     instructions !== settings.instructions ||
     toLines(parts).join("\n") !== settings.parts.join("\n") ||
-    toLines(groups).join("\n") !== settings.groups.join("\n") ||
-    toLines(vocab).join("\n") !== settings.vocab.join("\n");
+    toLines(groups).join("\n") !== settings.groups.join("\n");
 
   const save = async () => {
     setBusy(true);
     setSaved(null);
     try {
-      await onSave({ instructions, parts: toLines(parts), groups: toLines(groups), vocab: toLines(vocab) });
+      await onSave({ instructions, parts: toLines(parts), groups: toLines(groups), vocab: settings.vocab });
       setSaved("Saved");
     } catch (e) {
       setSaved((e as Error).message);
@@ -85,14 +84,7 @@ export default function SettingsView({ settings, onSave, onLock, onBack, mode, o
         </div>
 
         <div className="setting">
-          <label className="label" htmlFor="set-vocab">
-            Dictation words
-          </label>
-          <p className="hint">
-            Words dictation keeps getting wrong: implants, instruments, consultants, local names. One per line. Common T&amp;O terms (Vicryl, Monocryl, Ethibond,
-            Hohmann…) are already built in.
-          </p>
-          <textarea id="set-vocab" className="textarea" data-mono="" value={vocab} placeholder={"e.g. Kyani\nJourney II\nPhilos"} onChange={(e) => setVocab(e.target.value)} />
+          <DictationSettings />
         </div>
 
         <div className="setting">

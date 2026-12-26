@@ -1,8 +1,10 @@
 /**
- * Words a UK T&O surgeon dictates that general speech models get wrong. Used to steer the
- * transcription and to correct it afterwards. Add your own in Settings → Dictation words.
+ * Dictation vocabulary shared by Theatres, On Call, Operations and Clinic (canonical copy in Theatres).
+ * The built-in list is a UK trauma and orthopaedic surgeon's words that general speech models get
+ * wrong. The surgeon's own words are added in Settings → Dictation and kept in shared_settings.
  */
-export const ORTHO_TERMS = [
+
+export const SPECIALTY_TERMS: string[] = [
   // Sutures and closure
   "Vicryl", "Vicryl Rapide", "Monocryl", "Ethibond", "PDS", "Prolene", "Nylon", "Ethilon", "Stratafix", "FiberWire", "TigerWire",
   "Orthocord", "Ticron", "Mersilene", "Dermabond", "Steri-Strips", "Opsite", "Mepore", "Aquacel", "Tegaderm", "Ioban", "Kendall",
@@ -53,14 +55,22 @@ export const ORTHO_TERMS = [
   "CT", "MRI", "abx", "post-op", "pre-op", "FRCS", "SpR", "registrar", "consultant", "scrub nurse", "ODP",
 ];
 
-/** A short prompt in the style of the transcript: speech models follow example text better than lists. */
-export function transcriptionPrompt(extra: string[]): string {
-  const words = [...new Set([...extra, ...ORTHO_TERMS])].filter(Boolean);
-  const lead =
-    "Debrief after a trauma and orthopaedic operation. Closed the fascia with 1 Vicryl, subcut 2-0 Vicryl, skin 3-0 Monocryl, capsule with Ethibond, TXA at induction, check on II. ";
-  let out = lead;
-  for (const w of words) {
-    if ((out + w).length > 1800) break;
+/** What each app is dictating, so the prompt reads like the speech that follows. */
+export const DICTATION_LEADS: Record<string, string> = {
+  theatres: "Notes on a trauma and orthopaedic patient before and after their operation. ",
+  oncall: "On-call notes on a trauma and orthopaedic referral, history, examination and plan. ",
+  operations: "Debrief after a trauma and orthopaedic operation. Closed the fascia with 1 Vicryl, subcut 2-0 Vicryl, skin 3-0 Monocryl, capsule with Ethibond, TXA at induction, check on II. ",
+  clinic: "Orthopaedic clinic consultation: history, examination findings, imaging, impression and plan. ",
+};
+
+/**
+ * The prompt for the speech model: a lead in the style of the dictation, then the words, own words
+ * first. Speech models follow example text better than lists, and they read only the first part.
+ */
+export function transcriptionPrompt(app: string, words: string[], max = 1800): string {
+  let out = DICTATION_LEADS[app] ?? "";
+  for (const w of new Set([...words, ...SPECIALTY_TERMS].map((x) => x.trim()).filter(Boolean))) {
+    if ((out + w).length > max) break;
     out += `${w}, `;
   }
   return out.replace(/, $/, ".");

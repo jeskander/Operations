@@ -707,52 +707,6 @@ details[open] > summary .chev {
   background: linear-gradient(to bottom, color-mix(in srgb, var(--paper) 0%, transparent), var(--paper) 40%);
 }
 
-.ask-inner {
-  max-width: calc(760px - 2 * var(--gutter));
-  display: flex;
-  align-items: flex-end;
-  gap: 0.25rem;
-  border-bottom: 1px solid var(--hairline);
-  padding: 0.3rem 0;
-}
-
-.ask-inner:focus-within {
-  border-bottom-color: var(--ink);
-}
-
-.ask textarea {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  outline: none;
-  padding: 0.35rem 0;
-  resize: none;
-  font-size: 16px;
-  line-height: 1.45;
-  max-height: 9rem;
-  field-sizing: content;
-}
-
-.ask textarea::placeholder {
-  color: var(--graphite);
-}
-
-.ask-note {
-  max-width: calc(760px - 2 * var(--gutter));
-  margin-bottom: 0.35rem;
-  font-size: 0.85rem;
-  color: var(--graphite);
-}
-
-.ask-note[data-error] {
-  color: var(--rose);
-}
-
-.mic[aria-pressed="true"] {
-  color: var(--rose);
-}
-
 /* ---------- Claude's proposal ---------- */
 
 .proposal {
@@ -2420,7 +2374,7 @@ details[open] > summary .chev {
 
 .chat-drawer .ask {
   position: static;
-  padding: 0.25rem 1.25rem 1rem;
+  padding: 0.5rem 1rem 1rem;
   background: none;
 }
 

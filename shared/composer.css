@@ -1,0 +1,304 @@
+/* The shared input box (canonical copy in Theatres). Self-contained cx- classes, tokens only. */
+
+.cx {
+  position: relative;
+  background: var(--lift);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgb(var(--shade) / 0.04), 0 8px 24px rgb(var(--shade) / 0.06);
+  transition: border-color 0.2s var(--ease);
+}
+
+.cx:focus-within,
+.cx[data-live] {
+  border-color: var(--graphite);
+}
+
+.cx[data-drop] {
+  border-style: dashed;
+  border-color: var(--ink);
+}
+
+.cx .cx-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 0 16px;
+  border-radius: inherit;
+  background: var(--lift);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.cx .cx-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 12px 0;
+  list-style: none;
+}
+
+.cx .cx-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 4px 4px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 0.82rem;
+  color: var(--graphite);
+}
+
+.cx .cx-thumb {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.cx .cx-file-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cx .cx-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--graphite);
+  cursor: pointer;
+}
+
+.cx .cx-x:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* The app's editor goes in here: a textarea or rich text, unstyled. */
+.cx .cx-body {
+  padding: 14px 16px 4px;
+}
+
+.cx .cx-body textarea,
+.cx .cx-body .cx-input {
+  display: block;
+  width: 100%;
+  min-height: 3.2rem;
+  max-height: 45vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--ink);
+  resize: none;
+}
+
+.cx .cx-body textarea::placeholder {
+  color: var(--graphite);
+  opacity: 0.8;
+}
+
+.cx[data-compact] .cx-body {
+  padding-top: 10px;
+}
+
+.cx[data-compact] .cx-body textarea,
+.cx[data-compact] .cx-body .cx-input {
+  min-height: 1.6rem;
+}
+
+.cx .cx-interim {
+  margin: 0;
+  padding: 0 16px 4px;
+  color: var(--graphite);
+}
+
+.cx .cx-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 8px;
+}
+
+.cx .cx-tools,
+.cx .cx-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cx .cx-status {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cx .cx-status[data-tone="error"] {
+  color: var(--rose);
+  white-space: normal;
+}
+
+.cx .cx-status[data-tone="amber"] {
+  color: var(--amber);
+}
+
+.cx .cx-status[data-tone="busy"] {
+  animation: cx-breathe 2.4s ease-in-out infinite;
+}
+
+.cx .cx-status .text-button {
+  font-size: inherit;
+  color: var(--ink);
+}
+
+.cx .cx-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--graphite);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cx .cx-icon:hover:not(:disabled),
+.cx .cx-mic[data-on] {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.cx .cx-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* The camera is for phones and tablets. */
+@media (hover: hover) and (pointer: fine) {
+  .cx .cx-camera {
+    display: none;
+  }
+}
+
+.cx .cx-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.cx .cx-send[data-text] {
+  padding: 0 12px 0 14px;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.cx .cx-send:disabled {
+  opacity: 0.18;
+  cursor: default;
+}
+
+/* The one live signal: a dot that breathes while it listens. */
+.cx .cx-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rose);
+  animation: cx-breathe 2.4s ease-in-out infinite;
+}
+
+.cx .cx-dot[data-tone="amber"] {
+  background: var(--amber);
+}
+
+@keyframes cx-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx .cx-dot,
+  .cx .cx-status[data-tone="busy"] {
+    animation: none;
+  }
+}
+
+/* Settings → Dictation */
+.cx-settings textarea {
+  width: 100%;
+  min-height: 9rem;
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.cx-settings .cx-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  cursor: pointer;
+}
+
+.cx-settings .cx-switch input {
+  margin-top: 4px;
+}
+
+.cx-settings .cx-hint {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--graphite);
+}
+
+.cx .cx-icon:focus-visible,
+.cx .cx-send:focus-visible {
+  outline: 1px solid var(--graphite);
+  outline-offset: 1px;
+}

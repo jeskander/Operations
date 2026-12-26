@@ -22,3 +22,15 @@ Operations has no patients, so nothing here uses it yet.
 The side panel is `shared/SidePanel.tsx` with `shared/side-panel.css` (copied from Theatres, like `theme/`: do not
 edit them here). `components/Sidebar.tsx` (or the panel block in the main component) only maps this app's data to
 it: groups, rows, foot links and actions. Change how the panel looks or behaves in Theatres and sync it.
+
+## Shared input box and dictation
+
+Every main input box (type, dictate, paste or drop a screenshot) is `shared/Composer.tsx` with `shared/composer.css`,
+and dictation is `shared/useDictation.ts`; copied from Theatres like `theme/`: do not edit them here. The app puts its own editor inside the Composer and owns the text.
+- Dictation cuts the microphone at pauses and keeps each piece on the device (IndexedDB) until its text is back, so
+  nothing is lost offline. Space starts and stops it. Give each box a `draftKey` per patient, never shared between patients.
+- `app/api/transcribe` and `app/api/dictation` are one line each over `shared/transcribe.ts`: OpenAI
+  gpt-4o-transcribe (needs `OPENAI_API_KEY`; without it the mic falls back to the browser's speech recognition), and an
+  optional Claude Haiku clean-up, off by default. The surgeon's own words and the clean-up switch are in the
+  `shared_settings` table, shared by all four apps (Settings → Dictation, `shared/DictationSettings.tsx`).
+- `shared/vocab.ts` holds the built-in specialty words.

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@/theme/theme.css";
 import "@/shared/side-panel.css";
+import "@/shared/composer.css";
 import "./globals.css";
 import { THEME_SCRIPT } from "@/theme/theme";
 
