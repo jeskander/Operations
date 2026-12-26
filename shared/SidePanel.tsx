@@ -5,7 +5,7 @@
  * (shared/); scripts/sync-theme.sh copies it to the other apps. Styles: shared/side-panel.css.
  *
  * From the top: the app's name (which switches app), the one New action, search, the grouped list
- * (today stands out, past days fold into Earlier), and the links at the foot (three, the rest behind
+ * (every group folds: today and later open, past days folded, as you leave them on this device), and the links at the foot (three, the rest behind
  * More). Each row has a grip on its left: click it for the row's options, or hold and drag it to move
  * the row within its group (the order is kept on this device). Right-click, or a long press on a
  * phone, also opens the options. Keys: Cmd/Ctrl+K search, Cmd/Ctrl+N new; in the list, ↑↓ move
@@ -100,7 +100,7 @@ export default function SidePanel(props: Props) {
   const setQuery = props.onQuery ?? setOwnQuery;
   const [switcher, setSwitcher] = useState(false);
   const [switcherShown, switcherClosing] = useExit(switcher || null);
-  const [earlierOpen, setEarlierOpen] = useState(false);
+  const [folds, setFold] = useFolds(app);
   const [menu, setMenu] = useState<MenuState>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [order, setOrder] = useOrder(app);
@@ -126,12 +126,11 @@ export default function SidePanel(props: Props) {
         .filter((g) => g.rows.length > 0),
     [given, order, lines, q],
   );
-  const current = groups.filter((g) => g.when !== "past");
-  const earlier = groups.filter((g) => g.when === "past");
-  const earlierCount = earlier.reduce((n, g) => n + g.rows.length, 0);
-  // While searching, everything that matches is shown; so is the row that's open.
-  const showEarlier = earlierOpen || !!query.trim() || earlier.some((g) => g.rows.some((r) => r.id === selectedId));
-  const visible = [...current, ...(showEarlier ? earlier : [])].flatMap((g) => g.rows);
+  // Every group folds. Unless you've set it, today and later start open and past days folded.
+  // While searching, everything that matches is shown; so is the group with the open row.
+  const forcedOpen = (g: PanelGroup) => !!query.trim() || g.rows.some((r) => r.id === selectedId);
+  const isOpen = (g: PanelGroup) => forcedOpen(g) || (folds[g.key] ?? g.when !== "past");
+  const visible = groups.filter(isOpen).flatMap((g) => g.rows);
 
   // Keys, wherever the focus is, unless you're typing.
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -195,11 +194,26 @@ export default function SidePanel(props: Props) {
     tops.current = next;
   });
 
-  const group = (g: PanelGroup) => (
-    <section key={g.key} className="sp-group">
-      <h2 className="label sp-group-label" data-today={g.when === "today" || undefined}>
-        {g.label}
+  const group = (g: PanelGroup) => {
+    const open = isOpen(g);
+    return (
+    <section key={g.key} className="sp-group" data-open={open || undefined}>
+      <h2 className="sp-group-head">
+        <button
+          type="button"
+          className="sp-group-toggle"
+          aria-expanded={open}
+          onClick={() => setFold(g.key, !open)}
+          disabled={forcedOpen(g)}
+        >
+          <Icon name="chevron" size={13} />
+          <span className="label sp-group-label" data-today={g.when === "today" || undefined}>
+            {g.label}
+          </span>
+          <span className="sp-group-count">{g.rows.length}</span>
+        </button>
       </h2>
+      {open && (
       <ul>
         {g.rows.map((r) => (
           <Row
@@ -234,8 +248,10 @@ export default function SidePanel(props: Props) {
           />
         ))}
       </ul>
+      )}
     </section>
-  );
+    );
+  };
 
   const here = PANEL_APPS.find((a) => a.id === app)!;
 
@@ -312,23 +328,7 @@ export default function SidePanel(props: Props) {
         {groups.length === 0 && (
           <div className="sp-empty">{query.trim() ? "Nothing matches." : (props.empty ?? `No ${props.listLabel.toLowerCase()} yet.`)}</div>
         )}
-        {current.map(group)}
-        {earlier.length > 0 && (
-          <div className="sp-earlier">
-            <button
-              type="button"
-              className="sp-earlier-toggle"
-              aria-expanded={showEarlier}
-              onClick={() => setEarlierOpen((o) => !o)}
-              disabled={showEarlier && !earlierOpen}
-            >
-              <Icon name="chevron" size={13} />
-              <span className="label">Earlier</span>
-              <span className="sp-earlier-count">{earlierCount}</span>
-            </button>
-            {showEarlier && <div className="sp-earlier-list">{earlier.map(group)}</div>}
-          </div>
-        )}
+        {groups.map(group)}
       </nav>
 
       <Foot links={props.links} page={page} onPage={props.onPage} />
@@ -718,6 +718,29 @@ function withLines(r: PanelRow, lines: PatientLines | undefined): PanelRow {
 // ---------- Small pieces ----------
 
 /** Rows moved by hand, per group, kept on this device. */
+/** Which groups you've opened or folded, kept on this device per app. */
+function useFolds(app: PanelApp): [Record<string, boolean>, (group: string, open: boolean) => void] {
+  const key = `sp-folds:${app}`;
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    try {
+      setFolds(JSON.parse(localStorage.getItem(key) ?? "{}"));
+    } catch {}
+  }, [key]);
+  const set = useCallback(
+    (group: string, open: boolean) =>
+      setFolds((prev) => {
+        const next = { ...prev, [group]: open };
+        try {
+          localStorage.setItem(key, JSON.stringify(next));
+        } catch {}
+        return next;
+      }),
+    [key],
+  );
+  return [folds, set];
+}
+
 function useOrder(app: PanelApp): [Record<string, string[]>, (group: string, ids: string[]) => void] {
   const key = `sp-order:${app}`;
   const [order, setOrderState] = useState<Record<string, string[]>>({});

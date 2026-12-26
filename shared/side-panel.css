@@ -255,11 +255,62 @@
 }
 
 .sp-group + .sp-group {
-  margin-top: 1.6rem;
+  margin-top: 0.6rem;
+}
+
+.sp-group[data-open] + .sp-group,
+.sp-group + .sp-group[data-open] {
+  margin-top: 1.2rem;
+}
+
+.sp-group-head {
+  margin: 0;
+  font: inherit;
+}
+
+/* Every group's heading folds it. */
+.sp .sp-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.35rem 0.75rem 0.35rem 0.45rem;
+  border-radius: 6px;
+  color: var(--graphite);
+  transition: background 0.15s;
+}
+
+.sp-group-toggle:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+
+.sp .sp-group-toggle:disabled {
+  cursor: default;
+}
+
+.sp-group-toggle svg {
+  transform: rotate(-90deg);
+  transition: transform 0.2s var(--ease);
+}
+
+.sp-group-toggle[aria-expanded="true"] svg {
+  transform: none;
 }
 
 .sp .sp-group-label {
-  padding: 0 0.75rem 0.5rem 1.75rem;
+  padding: 0;
+}
+
+.sp-group-count {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  color: var(--graphite);
+}
+
+.sp-group[data-open] > ul {
+  margin-top: 0.3rem;
+  animation: sp-appear 0.18s ease-out both;
 }
 
 /* Today stands out. */
