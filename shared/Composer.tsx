@@ -110,7 +110,7 @@ export default function Composer({
   // Space dictates: anywhere that isn't a text field, or in this box while it's empty.
   useEffect(() => {
     if (!d || disabled) return;
-    active = id;
+    active ??= id;
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || active !== id) return;
       const inside = root.current?.contains(e.target as Node);
