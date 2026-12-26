@@ -108,12 +108,6 @@ export default function AskBar({
           value={text}
           placeholder={placeholder}
           onChange={(e) => update(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send();
-            }
-          }}
         />
       </Composer>
     </div>

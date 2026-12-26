@@ -1,0 +1,296 @@
+/* The shared output box (shared/OutputBox.tsx). Tokens only, so it works in dark mode. */
+
+.ob {
+  position: relative;
+  padding: 18px 52px 18px 20px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--lift);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.ob[data-can-edit] {
+  cursor: text;
+}
+
+.ob[data-can-edit]:hover {
+  border-color: color-mix(in srgb, var(--graphite) 45%, var(--hairline));
+}
+
+.ob[data-editing] {
+  border-color: var(--graphite);
+  box-shadow: 0 8px 24px -16px rgb(var(--shade) / 0.18);
+  cursor: auto;
+}
+
+.ob-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+
+.ob-head .label {
+  margin: 0;
+}
+
+.ob-edited {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+/* Always there, quiet until wanted. */
+.ob-copy {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--graphite);
+  opacity: 0.7;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s, color 0.15s;
+}
+
+.ob-copy:hover,
+.ob-copy:focus-visible {
+  opacity: 1;
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.ob-copy:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ob-copy[data-state="done"] {
+  opacity: 1;
+  color: var(--sage);
+}
+
+.ob-copy[data-state="failed"] {
+  opacity: 1;
+  color: var(--rose);
+}
+
+/* The text: the same type in reading and editing, so nothing moves when editing starts. */
+.ob-text {
+  outline: none;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ob-text > :first-child {
+  margin-top: 0;
+}
+
+.ob-text > :last-child {
+  margin-bottom: 0;
+}
+
+.ob-text h1,
+.ob-text h2,
+.ob-text h3,
+.ob-text h4 {
+  margin: 1.4em 0 0.4em;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.ob-text h1 {
+  font-size: 1.2rem;
+}
+
+.ob-text p {
+  margin: 0.6em 0;
+}
+
+.ob-text ul,
+.ob-text ol {
+  margin: 0.4em 0;
+  padding-left: 1.25rem;
+}
+
+.ob-text ul {
+  list-style: disc;
+}
+
+.ob-text ol {
+  list-style: decimal;
+}
+
+.ob-text li {
+  margin: 0.2em 0;
+}
+
+.ob-text li p {
+  margin: 0;
+}
+
+.ob-text li::marker {
+  color: var(--graphite);
+}
+
+.ob-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--graphite);
+  text-underline-offset: 3px;
+}
+
+.ob-text table {
+  width: 100%;
+  margin: 0.6em 0;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.ob-text th,
+.ob-text td {
+  padding: 0.4rem 0.6rem 0.4rem 0;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+
+.ob-text table p {
+  margin: 0;
+}
+
+.ob-text hr {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.ob-empty {
+  margin: 0;
+  color: var(--graphite);
+}
+
+/* Still being written: a soft caret at the end. */
+.ob[data-streaming] .ob-text > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  border-radius: 1px;
+  background: var(--graphite);
+  animation: ob-blink 1s steps(2) infinite;
+}
+
+@keyframes ob-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Editing: tools below the text, so the text stays where it was clicked. */
+.ob-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin: 14px -32px -6px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
+.ob-tools {
+  display: flex;
+  gap: 2px;
+}
+
+.ob-tool {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--graphite);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.ob-tool:hover,
+.ob-tool[aria-pressed="true"] {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.ob-bold {
+  font-weight: 700;
+}
+
+.ob-italic {
+  font-style: italic;
+  font-family: Georgia, serif;
+}
+
+.ob-underline {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ob-actions {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.ob-save {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+.ob-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.4rem;
+  margin: 14px -32px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
+@media (max-width: 600px) {
+  .ob {
+    padding: 16px 46px 16px 16px;
+  }
+  .ob-copy {
+    top: 6px;
+    right: 6px;
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob,
+  .ob-copy {
+    transition: none;
+  }
+  .ob[data-streaming] .ob-text > :last-child::after {
+    animation: none;
+  }
+}
+
+/* The copy icon on its own, in a header row rather than a box corner. */
+.ob-copy.ob-copy-inline {
+  position: static;
+}
