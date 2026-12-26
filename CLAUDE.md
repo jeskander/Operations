@@ -38,3 +38,14 @@ and dictation is `shared/useDictation.ts`; copied from Theatres like `theme/`: d
   camera (phones only). `shared/useFileReading.ts` reads them into text via `app/api/read`, one line over
   `shared/reading.ts`, the same in every app: screenshots Tesseract first, Claude when that reading is poor; PDFs
   Claude; Word `mammoth` (needs `tesseract.js` and `mammoth`, Tesseract traced into `/api/read` in next.config.ts).
+- In every input box Enter is a new line and Cmd/Ctrl+Enter does the main action (the Composer handles it; don't send on Enter).
+
+## Shared output box
+
+Everything Claude writes for the surgeon to use (letters, op notes, plans, handovers, request lines) is shown in
+`shared/OutputBox.tsx` with `shared/output-box.css` (canonical copy in Theatres, synced like `theme/`). Click the text to
+edit it in place; it saves as you type (`onChange`). The copy icon in the corner is the only copy: no Copy buttons.
+It copies with `shared/copy.ts`, Clinic's technique (a plain HTML copy, <b>/<i>, Arial 11pt, Ctrl+C-style first, plain
+text alongside), which pastes formatted into Epic. Use `plain` for text bound for plain fields (request lines, emails).
+`CopyIcon` is the same icon on its own, for text shown some other way.
+

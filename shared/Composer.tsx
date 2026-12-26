@@ -202,6 +202,13 @@ export default function Composer({
       data-compact={compact || undefined}
       data-live={live || undefined}
       data-drop={dragging || undefined}
+      onKeyDown={(e) => {
+        // Every box: Enter is a new line, Cmd/Ctrl+Enter does the main action. An editor that
+        // already sent on Cmd+Enter has prevented the default, so it isn't sent twice.
+        if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.defaultPrevented || !onSend) return;
+        e.preventDefault();
+        if (!disabled && canSend && (!d || (d.state === "idle" && d.waiting === 0))) onSend();
+      }}
       onFocusCapture={() => (active = id)}
       onPointerDownCapture={() => (active = id)}
       onPasteCapture={(e) => {
