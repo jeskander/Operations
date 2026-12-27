@@ -49,3 +49,15 @@ It copies with `shared/copy.ts`, Clinic's technique (a plain HTML copy, <b>/<i>,
 text alongside), which pastes formatted into Epic. Use `plain` for text bound for plain fields (request lines, emails).
 `CopyIcon` is the same icon on its own, for text shown some other way.
 
+## Shared agent
+
+The agent (bubble bottom right, Cmd/Ctrl+J; floats, pins on wide screens, full screen on phones) is `shared/Agent.tsx`
+with `shared/agent.css`, `shared/agent-types.ts` and `shared/agent-server.ts` (canonical copy in Theatres, synced like
+`theme/`). `app/api/agent/route.ts` is one line over `agentRoute()` with this app's adapter in `lib/agent.ts`: how to
+search, read and write its own records. Keep the adapter in step when records or their text fields change.
+- One running conversation per app in the `agent_items` table, until Clear. The chips above the input are what it reads;
+  they follow the record on screen, and + / @ add more. The standing words before every request are `agent_about` in
+  `shared_settings`.
+- It never changes anything itself: changes are cards with Apply / Not now, then Undo; Apply refuses if the text changed
+  since. New text comes in an output box. It never sends, deletes or logs anything.
+
