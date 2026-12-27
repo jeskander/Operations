@@ -26,7 +26,30 @@ const HISTORY = 80;
 const MAX_CHIPS = 4;
 
 /** Text the agent may propose changes to, e.g. a box's output or the letter. */
-export type AgentField = { key: string; label: string; value: string };
+export type AgentField = {
+  key: string;
+  label: string;
+  value: string;
+  /** Not shown to Claude or changed with propose_change: only the app's own tool changes it (e.g. a structured page). */
+  hidden?: boolean;
+};
+
+/** A change an app's own tool works out, shown as a normal change card. */
+export type ProposedChange = {
+  recordId: string;
+  field: string;
+  after: string;
+  summary?: string;
+  /** How the card shows it, when the stored value isn't readable text. */
+  beforeText?: string;
+  afterText?: string;
+};
+
+/** An app's own tool, for changes text fields can't express (e.g. Operations' targeted page edits). */
+export type AgentTool = {
+  def: BetaToolUnion;
+  run: (input: Record<string, unknown>) => Promise<{ result: string; change?: ProposedChange }>;
+};
 
 export type AgentRecord = {
   id: string;
@@ -43,14 +66,16 @@ export type AgentAdapter = {
   appName: string;
   /** "patient", "operation page", "encounter". */
   recordWord: string;
-  /** What this app is for and how to write for it. */
-  instructions: string;
+  /** What this app is for and how to write for it (may read the app's own standing instructions). */
+  instructions: string | (() => Promise<string>);
   /** Find records by name, MRN, operation or anything said. Empty query: the ones in use now. */
   search: (query: string) => Promise<AgentRecord[]>;
   /** Everything about one record, as text for Claude, and the text it may change. */
   read: (id: string) => Promise<{ record: AgentRecord; text: string; fields: AgentField[] } | null>;
   /** Save a changed field. Called only when the surgeon taps Apply or Undo. */
   write: (id: string, field: string, value: string) => Promise<void>;
+  /** Optional: the app's own tools. */
+  tools?: AgentTool[];
   /** Optional: record what each turn cost. */
   onUsage?: (model: string, usage: Anthropic.Beta.Messages.BetaUsage) => Promise<void> | void;
 };
@@ -71,7 +96,7 @@ const TOOLS: BetaToolUnion[] = [
   {
     name: "find_records",
     description:
-      "Search this app's records by name, MRN, operation, date or anything the surgeon said. Returns ids and labels. Use it when the surgeon asks about someone or something not in <looking_at>.",
+      "Search this app's records by name, MRN, operation, date or anything the surgeon said. Returns ids and labels, most relevant first. An empty query lists the ones in use now (e.g. the coming list or the latest on-call). Use it when the surgeon asks about someone or something not in <looking_at>.",
     input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
   },
   {
@@ -86,6 +111,12 @@ const TOOLS: BetaToolUnion[] = [
       },
       required: ["id", "heard"],
     },
+  },
+  {
+    name: "read_record",
+    description:
+      "Read a record without putting it above the input box: for questions across several records (a list, a handover, who still needs what). To work on one record, use open_record.",
+    input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
   },
   {
     name: "ask_which",
@@ -132,15 +163,15 @@ const TOOLS: BetaToolUnion[] = [
 
 const WEB: BetaToolUnion = { type: "web_search_20260209", name: "web_search", max_uses: 5 };
 
-function rules(a: AgentAdapter): string {
+function rules(a: AgentAdapter, instructions: string): string {
   return `You are the agent inside ${a.appName}, one of the surgeon's four apps (Theatres, On Call, Operations, Clinic).
 
-${a.instructions}
+${instructions}
 
 How you work:
 - <looking_at> holds the ${a.recordWord}s above the input box: read them before answering. If it is empty you are in general mode: when the surgeon names someone or something, find it with find_records, then open_record it (or ask_which if more than one fits).
 - The conversation runs on across ${a.recordWord}s. Lines like "Now looking at …" mark where the subject changed; answer about what is being looked at now.
-- You never change anything yourself. To change text that exists, use propose_change. To write something new, use write_draft. Nothing is sent, deleted or logged by you: for those, draft it and say which button in the app does it.
+- You never change anything yourself. To change text that exists, use propose_change (or this app's own edit tool, where it has one, for what that tool describes). To write something new, use write_draft. Nothing is sent, deleted or logged by you: for those, draft it and say which button in the app does it.
 - Keep replies short. Say plainly when you could not do something or are not sure. Doses, timings and anything from general knowledge rather than the notes: say so and suggest checking.${"\n"}- Never put patient details into a web search.`;
 }
 
@@ -190,6 +221,12 @@ async function getItem(db: SupabaseClient, app: string, id: string): Promise<Age
   const row = data as { id: string; payload: AgentItem } | null;
   return row ? { ...row.payload, id: row.id } : null;
 }
+
+const fieldText = (fields: AgentField[]) =>
+  fields
+    .filter((f) => !f.hidden)
+    .map((f) => `<field key="${f.key}" label="${f.label}">\n${f.value || "(empty)"}\n</field>`)
+    .join("\n") || "(none: use this app's own tools to change it)";
 
 const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 
@@ -312,7 +349,11 @@ async function runTurn(
   send: (e: AgentEvent) => void,
   made: AgentItem[],
 ) {
-  const [standing, past] = await Promise.all([about(db), loadItems(db, adapter.app)]);
+  const [standing, past, instructions] = await Promise.all([
+    about(db),
+    loadItems(db, adapter.app),
+    typeof adapter.instructions === "function" ? adapter.instructions() : Promise.resolve(adapter.instructions),
+  ]);
 
   // The question first, so it is saved even if Claude fails.
   emit({ id: uid(), kind: "user", text: body.text.trim() });
@@ -329,7 +370,7 @@ async function runTurn(
     for (const c of chips) {
       const r = await read(c.id);
       if (!r) continue;
-      const fields = r.fields.map((f) => `<field key="${f.key}" label="${f.label}">\n${f.value || "(empty)"}\n</field>`).join("\n");
+      const fields = fieldText(r.fields);
       blocks.push(`<record id="${r.record.id}" label="${r.record.label}">\n${r.text}\n<fields>\n${fields}\n</fields>\n</record>`);
     }
     return blocks.length ? blocks.join("\n\n") : "(nothing: general mode)";
@@ -362,9 +403,9 @@ async function runTurn(
       max_tokens: 16000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      system: `${standing}\n\n${rules(adapter)}`,
+      system: `${standing}\n\n${rules(adapter, instructions)}`,
       output_config: { effort: "medium" },
-      tools: body.web ? [...TOOLS, WEB] : TOOLS,
+      tools: [...TOOLS, ...(adapter.tools ?? []).map((t) => t.def), ...(body.web ? [WEB] : [])],
       cache_control: { type: "ephemeral" },
       messages,
     });
@@ -420,7 +461,16 @@ async function runTurn(
             card({ id: uid(), kind: "divider", text: `Now looking at ${r.record.label}${input.heard ? ` (from “${String(input.heard)}”)` : ""}` });
           }
           sources.push({ title: r.record.label });
-          const fields = r.fields.map((f) => `<field key="${f.key}" label="${f.label}">\n${f.value || "(empty)"}\n</field>`).join("\n");
+          const fields = fieldText(r.fields);
+          result(`<record id="${r.record.id}" label="${r.record.label}">\n${r.text}\n<fields>\n${fields}\n</fields>\n</record>`);
+        } else if (call.name === "read_record") {
+          const r = await read(String(input.id));
+          if (!r) {
+            result("No such record.", true);
+            continue;
+          }
+          sources.push({ title: r.record.label });
+          const fields = fieldText(r.fields);
           result(`<record id="${r.record.id}" label="${r.record.label}">\n${r.text}\n<fields>\n${fields}\n</fields>\n</record>`);
         } else if (call.name === "ask_which") {
           const ids = Array.isArray(input.ids) ? input.ids.map(String) : [];
@@ -434,7 +484,7 @@ async function runTurn(
           stop = true;
         } else if (call.name === "propose_change") {
           const r = await read(String(input.record_id));
-          const field = r?.fields.find((f) => f.key === String(input.field));
+          const field = r?.fields.find((f) => f.key === String(input.field) && !f.hidden);
           if (!r || !field) {
             result("No such record or field. Use the keys in <fields>.", true);
             continue;
@@ -460,7 +510,43 @@ async function runTurn(
         } else if (call.name === "write_draft") {
           card({ id: uid(), kind: "draft", label: String(input.title ?? "Draft"), text: String(input.text ?? ""), plain: input.plain === true });
           result("Shown in a box with a copy button. Don't repeat it in your reply.");
-        } else result(`Unknown tool ${call.name}`, true);
+        } else {
+          const own = adapter.tools?.find((t) => "name" in t.def && t.def.name === call.name);
+          if (!own) {
+            result(`Unknown tool ${call.name}`, true);
+            continue;
+          }
+          const out = await own.run(input);
+          if (out.change) {
+            const ch = out.change;
+            opened.delete(ch.recordId);
+            const r = await read(ch.recordId);
+            const field = r?.fields.find((f) => f.key === ch.field);
+            if (!r || !field) {
+              result("No such record or field.", true);
+              continue;
+            }
+            if (same(field.value, ch.after)) {
+              result("Those edits change nothing.", true);
+              continue;
+            }
+            card({
+              id: uid(),
+              kind: "change",
+              recordId: r.record.id,
+              recordLabel: r.record.label,
+              field: field.key,
+              fieldLabel: field.label,
+              before: field.value,
+              after: ch.after,
+              beforeText: ch.beforeText,
+              afterText: ch.afterText,
+              summary: ch.summary,
+              state: "open",
+            });
+          }
+          result(out.result);
+        }
       } catch (e) {
         result((e as Error).message, true);
       }

@@ -31,6 +31,9 @@ export type AgentItem =
       fieldLabel: string;
       before: string;
       after: string;
+      /** Readable versions for the card, when the stored value isn't text (e.g. a structured page). */
+      beforeText?: string;
+      afterText?: string;
       summary?: string;
       state: "open" | "applied" | "dismissed" | "stale";
     }

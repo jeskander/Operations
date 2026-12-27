@@ -27,6 +27,8 @@ type Props = {
   starters?: string[];
   /** After a change is applied or undone, so the page shows it. */
   onChanged?: (recordId: string) => void;
+  /** Save anything the page hasn't saved yet, so the agent reads and changes the latest version. */
+  flush?: () => Promise<void>;
 };
 
 const PIN_KEY = "agent:pinned";
@@ -102,7 +104,7 @@ function ChangeView({ before, after, applied }: { before: string; after: string;
   );
 }
 
-export default function Agent({ api = "/api/agent", app, onScreen, recordWord = "patient", starters = [], onChanged }: Props) {
+export default function Agent({ api = "/api/agent", app, onScreen, recordWord = "patient", starters = [], onChanged, flush }: Props) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [width, setWidth] = useState(400);
@@ -232,6 +234,7 @@ export default function Agent({ api = "/api/agent", app, onScreen, recordWord = 
       setItems((list) => [...(list ?? []), { id: tempId, kind: "user", text: q }]);
       scrollToLastQuestion();
       try {
+        await flush?.().catch(() => {});
         const res = await fetch(api, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -278,13 +281,14 @@ export default function Agent({ api = "/api/agent", app, onScreen, recordWord = 
         if (!openRef.current) setUnseen(true);
       }
     },
-    [api, busy, chips, onScreen, web],
+    [api, busy, chips, onScreen, web, flush],
   );
 
   const stop = () => abortRef.current?.abort();
 
   const card = async (id: string, op: "apply" | "undo" | "dismiss" | "choose", option?: string) => {
     setCardError(null);
+    if (op === "apply" || op === "undo") await flush?.().catch(() => {});
     const res = await fetch(api, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, op, option }) });
     const body = (await res.json().catch(() => null)) as (AgentItem & { error?: string }) | null;
     if (!res.ok || !body || body.error) {
@@ -422,7 +426,7 @@ export default function Agent({ api = "/api/agent", app, onScreen, recordWord = 
               </span>
             </header>
             {m.summary && <p className="ag-card-summary">{m.summary}</p>}
-            <ChangeView before={m.before} after={m.after} applied={m.state === "applied"} />
+            <ChangeView before={m.beforeText ?? m.before} after={m.afterText ?? m.after} applied={m.state === "applied"} />
             <footer className="ag-card-foot">
               {m.state === "open" && (
                 <>
@@ -620,7 +624,7 @@ export default function Agent({ api = "/api/agent", app, onScreen, recordWord = 
                 className="cx-input ag-textarea"
                 rows={1}
                 value={text}
-                placeholder={`Ask, or tell it what to change. @ to add a ${recordWord}.`}
+                placeholder={`Ask, or tell it what to change. @ to add ${/^[aeiou]/i.test(recordWord) ? "an" : "a"} ${recordWord}.`}
                 onChange={(e) => setText(e.target.value)}
               />
             </Composer>

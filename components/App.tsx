@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { matchLine, newId, searchText } from "@/lib/content";
+import { matchLine, searchText } from "@/lib/content";
 import SidePanel from "@/shared/SidePanel";
 import type { Consultant, Feedback, Filters, Operation, OperationFields, Priority, Proposal, Settings } from "@/lib/types";
 import FeedbackView from "./FeedbackView";
 import SettingsView from "./SettingsView";
 import OperationPage, { type Tab } from "./OperationPage";
-import ClaudeBubble, { type ChatMsg } from "./ClaudeBubble";
+import Agent from "@/shared/Agent";
 import SimplePage from "./SimplePage";
 import type { Version } from "./VersionSwitch";
 
@@ -45,7 +45,6 @@ const viewFromUrl = (): View => {
 const urlOf = (v: View) => (!v ? "/" : v.kind === "op" ? `/?op=${v.id}` : `/?${v.kind}`);
 
 /** "feedback: …" in any Claude bar adds to the feedback list instead. */
-const asFeedback = (text: string) => text.match(/^\s*(?:add\s+)?feedback\s*[:\-–]\s*([\s\S]+)/i)?.[1]?.trim() ?? null;
 
 
 export default function App() {
@@ -62,16 +61,6 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("steps");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [ai, setAi] = useState<{ busy: boolean; note: string | null; error: boolean; where: "home" | "op" }>({
-    busy: false,
-    note: null,
-    error: false,
-    where: "op",
-  });
-  const [chatOpen, setChatOpen] = useState(false);
-  const [chat, setChat] = useState<ChatMsg[]>([]);
-  const chatRef = useRef<ChatMsg[]>([]);
-  chatRef.current = chat;
   // Simple (one note) or full (steps, tabs, tags). Kept per device; simple unless switched.
   // Simple (one note), Notion-style or Classic (the full page with either steps editor). Kept per device.
   const [mode, setModeState] = useState<Version>("notion");
@@ -331,48 +320,7 @@ export default function App() {
 
   /** Blocks Claude just added or changed, highlighted on the page until the next change. */
   const [recent, setRecent] = useState<{ opId: string; ids: string[] } | null>(null);
-  const recentRef = useRef(recent);
-  recentRef.current = recent;
 
-  /** Claude makes the change straight on the page (saved, with undo), and says what it did. */
-  const applyChange = async (target: Operation, instruction: string, shown: string): Promise<{ summary: string[]; before: OperationFields } | null> => {
-    if (timers.current.has(target.id)) await saveNow(target.id); // Claude works from what's saved
-    const before = opsRef.current?.find((o) => o.id === target.id) ?? target;
-    setAi({ busy: true, note: `Editing ${target.name}…`, error: false, where: "home" });
-    try {
-      if (mode === "simple") {
-        const r = await api<{ proposal: { summary: string[]; html: string } }>(`/api/operations/${target.id}/note-ai`, { method: "POST", body: { instruction } });
-        change(target.id, (f) => ({ ...f, content: { ...f.content, note: r.proposal.html } }));
-        setAi({ busy: false, note: null, error: false, where: "home" });
-        return { summary: r.proposal.summary, before: fieldsOf(before) };
-      }
-      const r = await api<{ proposal: Proposal }>(`/api/operations/${target.id}/ai`, { method: "POST", body: { instruction } });
-      const saved = await api<{ operation: Operation }>(`/api/operations/${target.id}/accept`, {
-        method: "POST",
-        body: { proposal: r.proposal, instruction: shown },
-      });
-      pushUndo(before);
-      replaceOp(saved.operation);
-      const old = new Map(before.content.blocks.map((b) => [b.id, JSON.stringify(b)]));
-      setRecent({ opId: target.id, ids: saved.operation.content.blocks.filter((b) => old.get(b.id) !== JSON.stringify(b)).map((b) => b.id) });
-      setAi({ busy: false, note: null, error: false, where: "home" });
-      return { summary: r.proposal.summary, before: fieldsOf(before) };
-    } catch (e) {
-      setAi({ busy: false, note: (e as Error).message, error: true, where: "home" });
-      return null;
-    }
-  };
-
-  const undoClaude = (index: number) => {
-    const m = chatRef.current[index];
-    if (!m?.undo || m.undo.done) return;
-    const { opId, before } = m.undo;
-    change(opId, () => before);
-    setRecent(null);
-    setChat((c) => [...c.map((x, i) => (i === index && x.undo ? { ...x, undo: { ...x.undo, done: true } } : x)), { role: "assistant", content: "Undone. The page is back as it was." }]);
-  };
-
-  /** From the home screen: find the operation, open it, then make the change there. */
   // ---------- Feedback ----------
 
   const addFeedback = async (text: string, priority: Priority = "P2") => {
@@ -397,65 +345,6 @@ export default function App() {
   const deleteFeedback = (id: string) => {
     setFeedback((f) => f?.filter((x) => x.id !== id) ?? null);
     api(`/api/feedback/${id}`, { method: "DELETE" }).catch((e: Error) => setToast({ text: e.message }));
-  };
-
-  /** The one Claude, in the bubble: answers questions, or drafts a change to any page (the one you're on by default). */
-  const askClaude = async (text: string) => {
-    const fb = asFeedback(text);
-    if (fb) return addFeedback(fb);
-    const earlier = chatRef.current;
-    const history: ChatMsg[] = [...earlier, { role: "user", content: text }];
-    setChat(history);
-    const say = (content: string, sources?: { id: string; name: string }[]) => setChat((c) => [...c, { role: "assistant", content, ...(sources ? { sources } : {}) }]);
-    const currentId = viewRef.current?.kind === "op" ? viewRef.current.id : null;
-    setAi({ busy: true, note: "Thinking…", error: false, where: "home" });
-    try {
-      const context = earlier.slice(-6).map((m) => `${m.role === "user" ? "Surgeon" : "Claude"}: ${m.content}`).join("\n");
-      const r = await api<{ intent: "change" | "question"; relevantIds: string[]; operationId: string | null; newName: string | null; region: string | null }>(
-        "/api/route-learning",
-        { method: "POST", body: { text, context, currentId } },
-      );
-      if (r.intent === "question") {
-        setAi({ busy: true, note: "Reading your notes…", error: false, where: "home" });
-        const a = await api<{ answer: string; sources: { id: string; name: string }[] }>("/api/ask", {
-          method: "POST",
-          body: { history: history.map(({ role, content }) => ({ role, content })), opIds: r.relevantIds, currentId },
-        });
-        say(a.answer, a.sources);
-        setAi({ busy: false, note: null, error: false, where: "home" });
-        return;
-      }
-      let target = opsRef.current?.find((o) => o.id === (r.operationId ?? (r.newName ? null : currentId))) ?? null;
-      if (!target) {
-        if (!r.newName) throw new Error("Couldn't tell which operation this is about. Name it, or open its page first.");
-        const made = await api<{ operation: Operation }>("/api/operations", { method: "POST", body: { name: r.newName, region: r.region ?? "Other" } });
-        target = made.operation;
-        replaceOp(target);
-        say(`Made a new page: **${target.name}**. Drafting it now…`);
-      }
-      if (target.id !== currentId) go({ kind: "op", id: target.id });
-      // Keep a long dictation word for word on the page, before Claude files it.
-      if (text.split(/\s+/).length >= 25) {
-        const entry = { id: newId(), at: new Date().toISOString(), text };
-        change(target.id, (f) => ({ ...f, content: { ...f.content, debriefs: [entry, ...f.content.debriefs] } }));
-      }
-      const instruction = context ? `${text}\n\n<earlier_conversation>\n${context}\n</earlier_conversation>` : text;
-      const done = await applyChange(target, instruction, text);
-      if (done) {
-        const lines = done.summary.length ? done.summary.map((x) => `- ${x}`).join("\n") : "- Nothing needed changing.";
-        setChat((c) => [
-          ...c,
-          {
-            role: "assistant",
-            content: `Changed **${target!.name}**:\n${lines}\n\nEdit it on the page, or tell me what to change.`,
-            sources: [{ id: target!.id, name: target!.name }],
-            undo: { opId: target!.id, before: done.before },
-          },
-        ]);
-      }
-    } catch (e) {
-      setAi({ busy: false, note: (e as Error).message, error: true, where: "home" });
-    }
   };
 
   // ---------- Other ----------
@@ -640,35 +529,28 @@ export default function App() {
             .join(",\n") + " { background: var(--claude-mark); border-radius: 4px; }"}
         </style>
       )}
-      {(
-        <ClaudeBubble
-          open={chatOpen}
-          onOpen={() => setChatOpen(true)}
-          onClose={() => setChatOpen(false)}
-          viewing={view?.kind === "op" ? (ops?.find((o) => o.id === view.id)?.name ?? null) : null}
-          viewingId={view?.kind === "op" ? view.id : null}
-          busy={ai.busy}
-          note={ai.note}
-          error={ai.error}
-          onSend={askClaude}
-          chat={chat}
-          onClear={() => {
-            setChat([]);
-            setRecent(null);
-          }}
-          onUndo={undoClaude}
-          onOpenOp={(id) => {
-            setChatOpen(false);
-            go({ kind: "op", id });
-            // Bring the first thing Claude changed into view.
-            const first = recentRef.current?.opId === id ? recentRef.current.ids[0] : null;
-            if (first)
-              setTimeout(() => {
-                document.querySelector(`.op-editor .bn-block-outer[data-id="${CSS.escape(first)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-              }, 350);
-          }}
-        />
-      )}
+      <Agent
+        app="operations"
+        recordWord="page"
+        onScreen={view?.kind === "op" ? (() => { const o = ops?.find((x) => x.id === view.id); return o ? { id: o.id, label: o.name } : null; })() : null}
+        starters={
+          view?.kind === "op"
+            ? ["What does this page still miss?", "Tidy the approach.", "Quiz me on this operation."]
+            : ["Which operations use the Exeter stem?", "What do I do differently for Mako?", "Find my notes on revision hips."]
+        }
+        flush={async () => {
+          for (const id of [...timers.current.keys()]) await saveNow(id);
+        }}
+        onChanged={async (id) => {
+          const before = opsRef.current?.find((o) => o.id === id);
+          const r = await api<{ operation: Operation }>(`/api/operations/${id}`).catch(() => null);
+          if (!r) return;
+          // Light up the lines the agent changed, as before.
+          const old = new Map((before?.content.blocks ?? []).map((b) => [b.id, JSON.stringify(b)]));
+          setRecent({ opId: id, ids: r.operation.content.blocks.filter((b) => old.get(b.id) !== JSON.stringify(b)).map((b) => b.id) });
+          replaceOp(r.operation);
+        }}
+      />
       {toast && (
         <div className="toast" role="status">
           <span>{toast.text}</span>

@@ -49,7 +49,7 @@ const NEW_BLOCK = {
   required: ["type", "text", "depth"],
 };
 
-const EDIT_TOOL: BetaToolUnion = {
+export const EDIT_TOOL: BetaToolUnion = {
   name: "edit_page",
   description: "Submit the edits that apply the surgeon's message to the page. Call exactly once, last.",
   input_schema: {
@@ -104,7 +104,7 @@ const EDIT_TOOL: BetaToolUnion = {
   } as never,
 };
 
-const SYSTEM = `You keep a UK trauma & orthopaedic surgeon's personal notes on operations. Each operation is one page:
+export const SYSTEM = `You keep a UK trauma & orthopaedic surgeon's personal notes on operations. Each operation is one page:
 - steps: Notion-style lines, nested by indentation. Top-level toggles are the parts of the operation in the order they happen (e.g. Pre-op & huddle, Position & draping, Approach, then the operation's own stages, Closure, Post-op), with bullets or numbered lines inside them, deeper for sub-points. A toggle inside a part is a sub-part (e.g. Procedure › Insert guide wire).
 - Any line can be tagged for one kit, one mode (e.g. Mako vs conventional) or one consultant; it and everything nested in it then show only when that one is chosen. Tag a whole part by tagging its toggle. Lines that apply to everyone have no tag.
 - kits: implant systems with their op tech link. videos, links, and questions: knowledge as questions a consultant would ask, with answers.
