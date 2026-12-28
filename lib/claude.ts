@@ -277,14 +277,19 @@ const NOTE_TOOL: BetaToolUnion = {
   }) as never,
 };
 
+const TAGS = `The note is HTML using only these tags:
+- <h1>, <h2> and <h3> headings
+- <p> paragraphs, with <strong>, <em>, <u>, <a href="…">, <code> and highlights <mark data-color="yellow|green|blue|red"> inside
+- <ul> / <ol> lists of <li><p>…</p></li>, nested by putting a list inside an <li>
+- to-dos: <ul data-type="taskList"><li data-type="taskItem" data-checked="false"><p>…</p></li></ul>
+- collapsible toggles: <details open><summary>Title</summary><div data-type="detailsContent">…</div></details> (leave out "open" for a closed one); toggles can sit inside toggles
+- tables: <table><tbody><tr><th><p>…</p></th></tr><tr><td><p>…</p></td></tr></tbody></table>
+- <blockquote>, <pre><code>…</code></pre>, <hr>, and callouts <div data-type="callout"><p>…</p></div>
+Nothing else: no images, classes or styles. Keep the surgeon's highlights and their colours unless asked to change them.`;
+
 const NOTE_SYSTEM = `You keep a UK trauma & orthopaedic surgeon's personal note on one operation: their steps, tips, learnings, videos, links and knowledge, all in one note.
 
-The note is HTML using only these tags:
-- <h2> and <h3> headings
-- <p> paragraphs, with <strong>, <em>, <u> and <a href="…"> inside
-- <ul> / <ol> lists of <li><p>…</p></li>, nested by putting a list inside an <li>
-- collapsible toggles: <details open><summary>Title</summary><div data-type="detailsContent">…</div></details> (leave out "open" for a closed one)
-Nothing else: no tables, images, code, colours, classes or styles.
+${TAGS}
 
 Apply the surgeon's instruction and submit the whole note with propose_note.
 - Change only what the instruction asks. Keep everything else exactly as it is, including whether each toggle is open.
@@ -323,4 +328,31 @@ export async function proposeNote(note: string, opName: string, instruction: str
     if (response.stop_reason !== "pause_turn") messages.push({ role: "user", content: "Call propose_note now with the whole note." });
   }
   throw new Error("Claude didn't finish the change.");
+}
+
+// ---------- Rewriting a selected passage of the note ----------
+
+const Passage = z.object({ html: z.string().describe("The rewritten passage as HTML, using only the note's tags.") });
+
+/** One selected passage of the note, rewritten as asked. */
+export async function rewritePassage(passage: string, instruction: string, opName: string, note: string, standing = ""): Promise<string> {
+  const system = `You help a UK trauma & orthopaedic surgeon edit one passage of their study note on an operation. Rewrite only the <passage> as the <instruction> asks, and return it as HTML.
+
+${TAGS}
+
+- Return only the rewritten passage, never the rest of the note. The <note> is there for context only.
+- Keep its meaning and facts unless asked otherwise, and its formatting (bold, highlights and their colours) where the words survive.
+- If the passage is part of a line, return inline HTML (no <p>); if it is whole lines or blocks, return blocks.
+- Terse, practical, British spelling. Be accurate; never invent numbers or references.${standing.trim() ? `\n\n<surgeon_standing_instructions>\n${standing.trim()}\n</surgeon_standing_instructions>` : ""}`;
+  const response = await anthropic().messages.parse({
+    model: MODEL,
+    max_tokens: 8000,
+    system,
+    output_config: { effort: "low", format: zodOutputFormat(Passage) },
+    messages: [{ role: "user", content: `<operation>${opName}</operation>\n\n<note>\n${note.slice(0, 60000)}\n</note>\n\n<passage>\n${passage}\n</passage>\n\n<instruction>\n${instruction}\n</instruction>` }],
+  });
+  if (response.stop_reason === "refusal") throw new Error("Claude declined this change.");
+  const out = response.parsed_output?.html?.trim();
+  if (!out) throw new Error("No rewrite came back. Try again.");
+  return out;
 }

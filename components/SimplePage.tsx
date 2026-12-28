@@ -8,7 +8,15 @@ import Editable from "./Editable";
 import Sheet from "./Sheet";
 import type { Version } from "./VersionSwitch";
 
-const NoteEditor = dynamic(() => import("./NoteEditor"), { ssr: false, loading: () => <p className="empty reading">Loading…</p> });
+const StudyNote = dynamic(() => import("./study/StudyNote"), { ssr: false, loading: () => <p className="empty reading">Loading…</p> });
+
+/** Ask on a selected passage: Claude's rewrite of it, shown for Accept / Reject. */
+async function askPassage(id: string, html: string, instruction: string): Promise<string> {
+  const r = await fetch(`/api/operations/${id}/passage-ai`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ html, instruction }) });
+  const j = (await r.json().catch(() => ({}))) as { html?: string; error?: string };
+  if (!r.ok || !j.html) throw new Error(j.error || "That didn't work. Try again.");
+  return j.html;
+}
 
 type Props = {
   op: Operation;
@@ -65,7 +73,12 @@ export default function SimplePage(p: Props) {
       </header>
 
       <section className="panel simple-panel">
-        <NoteEditor key={op.id} value={note} onChange={(html) => p.change((f) => ({ ...f, content: { ...f.content, note: html } }))} />
+        <StudyNote
+          key={op.id}
+          html={note}
+          onChange={(html) => p.change((f) => ({ ...f, content: { ...f.content, note: html } }))}
+          onAsk={(html, instruction) => askPassage(op.id, html, instruction)}
+        />
       </section>
 
       {menu && (
@@ -77,8 +90,9 @@ export default function SimplePage(p: Props) {
           }}
         >
           <p className="hint">
-            Type &gt; space for a toggle, - space for bullets, 1. space for numbers, # space for a heading. Cmd+B / I / U for bold, italic and underline; Tab and
-            Shift+Tab indent a list. Or ask Claude below.
+            Type / for any block, or at the start of a line: # heading, - bullets, 1. numbers, [] to-do, &gt; toggle, &quot; quote. Select text for bold, highlights
+            (Cmd+Option+Y / G / B / R) and Ask. Hover a block for its handle: drag to move, click for the menu (Cmd+/). Tab puts a block into the toggle above.
+            Or ask Claude below about the whole note.
           </p>
           <div className="sheet-actions">
             {confirmDelete ? (
