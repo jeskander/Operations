@@ -12,6 +12,7 @@ import { SideMenuExtension, SuggestionMenu } from "@blocknote/core/extensions";
 import { BlockNoteView } from "@blocknote/mantine";
 import {
   BasicTextStyleButton,
+  BlockColorsItem,
   BlockTypeSelect,
   CreateLinkButton,
   DragHandleMenu,
@@ -35,7 +36,8 @@ import { Extension as TiptapExtension } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { diffWords } from "@/shared/agent-types";
-import { blocksToHtml, htmlToBlocks, type NoteBlock } from "./convert";
+import { blocksToHtml, noteSig, type NoteBlock, type NoteDoc } from "@/lib/note-blocks";
+import { htmlToBlocks } from "./convert";
 
 type AnyEditor = BlockNoteEditor<any, any, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type BNBlock = { id: string; type: string; props?: Record<string, unknown>; content?: unknown; children?: BNBlock[] };
@@ -355,9 +357,12 @@ const TURN_INTO: { label: string; type: string; props?: Record<string, unknown>;
 type Ask = { from: number; to: number; text: string; stage: "prompt" | "thinking" | "result"; instruction: string; result?: string; error?: string; x: number; y: number };
 
 type Props = {
-  /** The note as stored: HTML (see convert.ts). */
+  /** The note itself: BlockNote's blocks, with the signature of the HTML copy saved with them. */
+  doc: NoteDoc | null;
+  /** The note's HTML copy. Only read when there are no blocks yet, or they don't match it (a note from before). */
   html: string;
-  onChange: (html: string) => void;
+  /** Both, on every save: the blocks, and the HTML copy made from them. */
+  onChange: (html: string, doc: NoteDoc) => void;
   /** Rewrite a selected passage: gets it as HTML with the instruction, returns HTML. Without it, Ask is a mock. */
   onAsk?: (html: string, instruction: string) => Promise<string>;
 };
@@ -367,7 +372,11 @@ const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
 /** Claude's HTML, with its highlights in the form BlockNote reads. */
 const forPaste = (html: string) => html.replace(/<mark(?: data-color="(\w+)")?>/g, (_m, c) => `<span data-style-type="backgroundColor" data-value="${c || "yellow"}">`).replace(/<\/mark>/g, "</span>");
 
-export default function StudyNote({ html, onChange, onAsk }: Props) {
+/** What to show: the stored blocks, or, for a note from before (or changed outside the editor), its HTML read in. */
+const blocksFor = (doc: NoteDoc | null, html: string): { blocks: NoteBlock[]; fromHtml: boolean } =>
+  doc?.blocks.length && doc.sig === noteSig(html) ? { blocks: doc.blocks, fromHtml: false } : { blocks: htmlToBlocks(html), fromHtml: true };
+
+export default function StudyNote({ doc, html, onChange, onAsk }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [picked, setPickedState] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ id: string; query: string } | null>(null);
@@ -387,9 +396,11 @@ export default function StudyNote({ html, onChange, onAsk }: Props) {
   }, []);
 
 
-  // What this editor last saved, so its own saves aren't loaded back in.
-  const lastEmitted = useRef(html);
-  const initial = useMemo(() => htmlToBlocks(html), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // What this editor last saved or showed, so its own saves aren't loaded back in.
+  const lastDoc = useRef(doc);
+  const lastJson = useRef(doc ? JSON.stringify(doc.blocks) : "");
+  const start = useMemo(() => blocksFor(doc, html), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const initial = start.blocks;
 
   const editor = useCreateBlockNote({
     schema,
@@ -461,18 +472,33 @@ export default function StudyNote({ html, onChange, onAsk }: Props) {
   const flush = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    const next = blocksToHtml(editor.document as unknown as NoteBlock[]);
-    if (next === lastEmitted.current) return;
-    lastEmitted.current = next;
-    changeRef.current(next);
+    const blocks = editor.document as unknown as NoteBlock[];
+    const json = JSON.stringify(blocks);
+    if (json === lastJson.current) return;
+    const copy = blocksToHtml(blocks);
+    const next: NoteDoc = { blocks: JSON.parse(json), sig: noteSig(copy) };
+    lastJson.current = json;
+    lastDoc.current = next;
+    changeRef.current(copy, next);
   };
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
 
-  // A change from elsewhere (Claude on the whole note, the agent, Undo): show it, unless you're mid-typing.
+  // A note from before (HTML only): keep it as blocks from now on, so the agent edits blocks too.
   useEffect(() => {
-    if (html === lastEmitted.current || timer.current) return;
-    lastEmitted.current = html;
-    editor.replaceBlocks(editor.document, htmlToBlocks(html) as never);
-  }, [html, editor]);
+    if (start.fromHtml && html.trim()) flushRef.current();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A change from elsewhere (the agent applying an edit, Undo): show it, unless you're mid-typing.
+  useEffect(() => {
+    if (doc === lastDoc.current || timer.current) return;
+    const json = doc ? JSON.stringify(doc.blocks) : "";
+    lastDoc.current = doc;
+    if (json && json === lastJson.current) return;
+    const next = blocksFor(doc, html);
+    lastJson.current = next.fromHtml ? "" : json;
+    editor.replaceBlocks(editor.document, next.blocks as never);
+  }, [doc, html, editor]);
   useEffect(() => () => {
     if (timer.current) flush();
   }); // eslint-disable-line react-hooks/exhaustive-deps
@@ -553,6 +579,7 @@ export default function StudyNote({ html, onChange, onAsk }: Props) {
           <DragHandleMenu>
             <OptionsItem onOpen={(id) => h.openMenu(id)} />
             <DuplicateItem />
+            <BlockColorsItem>Colours</BlockColorsItem>
             <RemoveBlockItem>Delete</RemoveBlockItem>
           </DragHandleMenu>
         )}

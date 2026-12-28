@@ -75,8 +75,9 @@ export default function SimplePage(p: Props) {
       <section className="panel simple-panel">
         <StudyNote
           key={op.id}
+          doc={op.content.noteDoc}
           html={note}
-          onChange={(html) => p.change((f) => ({ ...f, content: { ...f.content, note: html } }))}
+          onChange={(html, doc) => p.change((f) => ({ ...f, content: { ...f.content, note: html, noteDoc: doc } }))}
           onAsk={(html, instruction) => askPassage(op.id, html, instruction)}
         />
       </section>

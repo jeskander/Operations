@@ -1,3 +1,5 @@
+import type { NoteDoc } from "./note-blocks";
+
 export type BlockType = "text" | "bullet" | "number" | "toggle" | "heading" | "todo" | "quote" | "code" | "divider" | "image";
 
 /**
@@ -42,8 +44,10 @@ export type Content = {
   questions: Question[];
   /** Raw debriefs, newest first. Claude files them into the page; these keep your exact words. */
   debriefs: Debrief[];
-  /** The simple version's one note, as HTML. Empty until the simple version is first opened. */
+  /** The simple version's one note, as HTML: a copy made from noteDoc, for search, reading and copying. Empty until first opened. */
   note: string;
+  /** The simple version's note itself: BlockNote's blocks. Null until the note is first saved from the editor. */
+  noteDoc: NoteDoc | null;
 };
 
 export type Operation = {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { matchLine, searchText } from "@/lib/content";
 import SidePanel from "@/shared/SidePanel";
+import type { NoteBlock } from "@/lib/note-blocks";
 import type { Consultant, Feedback, Filters, Operation, OperationFields, Priority, Proposal, Settings } from "@/lib/types";
 import FeedbackView from "./FeedbackView";
 import SettingsView from "./SettingsView";
@@ -523,7 +524,7 @@ export default function App() {
         <style>
           {recent.ids
             .map((raw) => {
-              const at = `.op-editor .bn-block-outer[data-id="${raw.replace(/[^\w-]/g, "")}"] > .bn-block`;
+              const at = `:is(.op-editor, .snb) .bn-block-outer[data-id="${raw.replace(/[^\w-]/g, "")}"] > .bn-block`;
               return `${at} > .bn-block-content, ${at} > .bn-toggle-wrapper > .bn-toggle-slot > .bn-block-content`;
             })
             .join(",\n") + " { background: var(--claude-mark); border-radius: 4px; }"}
@@ -547,7 +548,17 @@ export default function App() {
           if (!r) return;
           // Light up the lines the agent changed, as before.
           const old = new Map((before?.content.blocks ?? []).map((b) => [b.id, JSON.stringify(b)]));
-          setRecent({ opId: id, ids: r.operation.content.blocks.filter((b) => old.get(b.id) !== JSON.stringify(b)).map((b) => b.id) });
+          // And the note's blocks the agent changed or added.
+          const flat = (l: NoteBlock[] = [], m = new Map<string, string>()) => {
+            for (const b of l) {
+              if (b.id) m.set(b.id, JSON.stringify({ ...b, children: undefined }));
+              flat(b.children, m);
+            }
+            return m;
+          };
+          const oldNote = flat(before?.content.noteDoc?.blocks);
+          const noteIds = [...flat(r.operation.content.noteDoc?.blocks)].filter(([k, v]) => oldNote.get(k) !== v).map(([k]) => k);
+          setRecent({ opId: id, ids: [...r.operation.content.blocks.filter((b) => old.get(b.id) !== JSON.stringify(b)).map((b) => b.id), ...noteIds] });
           replaceOp(r.operation);
         }}
       />

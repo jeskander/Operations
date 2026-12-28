@@ -4,6 +4,7 @@ import { EDIT_TOOL, SYSTEM } from "./claude";
 import { newId, normalize, searchText } from "./content";
 import { getOperation, getSettings, listOperations, saveOperation } from "./data";
 import { applyEdits, pageOutline, type Edit } from "./edits";
+import { NOTE_EDIT_TOOL, applyNoteEdits, noteOutline, noteReadable, type NoteEdit } from "./note-edits";
 import type { Block, Operation, OperationFields } from "./types";
 
 /**
@@ -39,6 +40,7 @@ function readable(f: OperationFields): string {
     c.videos.length ? `Videos: ${c.videos.map((v) => v.title).join("; ")}` : "",
     c.links.length ? `Links: ${c.links.map((v) => v.title).join("; ")}` : "",
     c.questions.length ? `Questions:\n${c.questions.map((q) => `Q: ${q.q}\nA: ${q.a}`).join("\n")}` : "",
+    c.noteDoc ? `Note:\n${noteReadable(c.noteDoc)}` : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -58,6 +60,8 @@ export const operationsAgent: AgentAdapter = {
 
 To change a page, use edit_page: never propose_change. Make targeted edits; everything you don't touch stays exactly as it was.
 
+A page with a "note" section (the surgeon's own note, from the simple version) is the one the surgeon reads and writes: put changes to it with edit_note, not edit_page, unless they ask about the full page's steps, kits or lists.
+
 ${SYSTEM}`;
   },
 
@@ -73,7 +77,12 @@ ${SYSTEM}`;
   async read(id) {
     const op = await getOperation(id);
     if (!op) return null;
-    return { record: record(op), text: pageOutline(op), fields: [{ key: "page", label: "Page", value: stored(fieldsOf(op)), hidden: true }] };
+    const note = op.content.noteDoc
+      ? `\n\nnote (the surgeon's own note: change it with edit_note):\n${noteOutline(op.content.noteDoc)}`
+      : op.content.note
+        ? "\n\nnote: (written before notes were kept as blocks; it can be changed once the surgeon has opened it)"
+        : "";
+    return { record: record(op), text: pageOutline(op) + note, fields: [{ key: "page", label: "Page", value: stored(fieldsOf(op)), hidden: true }] };
   },
 
   async write(id, field, value) {
@@ -83,6 +92,21 @@ ${SYSTEM}`;
   },
 
   tools: [
+    {
+      def: NOTE_EDIT_TOOL as never,
+      async run(input) {
+        const op = await getOperation(String(input.record_id));
+        if (!op) return { result: "No such page." };
+        if (!op.content.noteDoc) return { result: "This page's note hasn't been opened since notes became blocks, so it can't be changed yet. Ask the surgeon to open it once." };
+        const { doc, html, problems } = applyNoteEdits(op.content.noteDoc, Array.isArray(input.edits) ? (input.edits as NoteEdit[]) : []);
+        const after: OperationFields = { ...fieldsOf(op), content: { ...op.content, note: html, noteDoc: doc } };
+        const summary = (Array.isArray(input.summary) ? input.summary.filter((x): x is string => typeof x === "string") : []).join("; ");
+        return {
+          result: `Shown as a change card${problems.length ? `, but some edits were skipped: ${problems.slice(0, 3).join("; ")}` : ""}. Nothing has changed until the surgeon applies it. Say any 'Check:' points in your reply.`,
+          change: { recordId: op.id, field: "page", after: stored(after), summary, beforeText: readable(fieldsOf(op)), afterText: readable(after) },
+        };
+      },
+    },
     {
       def: {
         name: "edit_page",

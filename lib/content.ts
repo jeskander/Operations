@@ -1,5 +1,6 @@
 import { fixDepths } from "./blocks";
 import { cleanNote, noteLines } from "./note";
+import type { NoteDoc } from "./note-blocks";
 import type { Block, BlockType, Content, Operation } from "./types";
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
@@ -18,6 +19,7 @@ export const emptyContent = (parts: string[] = DEFAULT_SECTIONS): Content => ({
   questions: [],
   debriefs: [],
   note: "",
+  noteDoc: null,
 });
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -47,7 +49,16 @@ export function normalize(raw: unknown): Content {
       .map((d) => ({ id: id(d.id), at: str(d.at), text: str(d.text) }))
       .filter((d) => d.text.trim()),
     note: cleanNote(str(c.note)),
+    noteDoc: noteDocOf(c.noteDoc),
   };
+}
+
+/** The stored blocks, if they look like blocks. */
+function noteDocOf(v: unknown): NoteDoc | null {
+  if (!v || typeof v !== "object") return null;
+  const d = v as { blocks?: unknown; sig?: unknown };
+  if (!Array.isArray(d.blocks) || typeof d.sig !== "string") return null;
+  return { blocks: d.blocks.filter((b) => b && typeof b === "object" && typeof (b as { type?: unknown }).type === "string") as NoteDoc["blocks"], sig: d.sig };
 }
 
 const TYPES: BlockType[] = ["text", "bullet", "number", "toggle", "heading", "todo", "quote", "code", "divider", "image"];
