@@ -324,11 +324,7 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
       ev.preventDefault();
       ev.stopPropagation();
     };
-    const click = (ev: Event) => {
-      const b = button(ev);
-      if (!b) return;
-      ev.preventDefault();
-      ev.stopPropagation();
+    const flip = (b: HTMLElement) => {
       const el = b.parentElement as HTMLElement;
       const { state, view } = editor;
       let at = -1;
@@ -339,8 +335,37 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
         /* not in the note */
       }
       const node = at >= 0 ? state.doc.nodeAt(at) : null;
-      if (node) view.dispatch(state.tr.setNodeMarkup(at, undefined, { ...node.attrs, open: !node.attrs.open }));
+      if (node) view.dispatch(state.tr.setNodeMarkup(at, undefined, { ...node.attrs, open: !node.attrs.open }).setMeta("addToHistory", false));
     };
+    // A tap: handled on touchend, whose default (focus, the keyboard, the jump to the cursor) is cancelled.
+    let touchAt: { x: number; y: number; b: HTMLElement } | null = null;
+    let lastTouch = 0;
+    const touchstart = (ev: TouchEvent) => {
+      const b = button(ev);
+      touchAt = b ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, b } : null;
+      if (b) ev.stopPropagation(); // the editor never hears it
+    };
+    const touchend = (ev: TouchEvent) => {
+      const t = touchAt;
+      touchAt = null;
+      if (!t) return;
+      ev.stopPropagation();
+      const c = ev.changedTouches[0];
+      if (Math.hypot(c.clientX - t.x, c.clientY - t.y) > 10) return; // a scroll, not a tap
+      ev.preventDefault();
+      lastTouch = Date.now();
+      flip(t.b);
+    };
+    const click = (ev: Event) => {
+      const b = button(ev);
+      if (!b) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (Date.now() - lastTouch < 800) return; // already done by the tap
+      flip(b);
+    };
+    root.addEventListener("touchstart", touchstart, { capture: true, passive: true });
+    root.addEventListener("touchend", touchend, { capture: true, passive: false });
     root.addEventListener("pointerdown", stop, true);
     root.addEventListener("mousedown", stop, true);
     root.addEventListener("click", click, true);
@@ -348,6 +373,8 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
       root.removeEventListener("pointerdown", stop, true);
       root.removeEventListener("mousedown", stop, true);
       root.removeEventListener("click", click, true);
+      root.removeEventListener("touchstart", touchstart, true);
+      root.removeEventListener("touchend", touchend, true);
     };
   }, [editor]);
 
@@ -418,7 +445,8 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
     const fr = first.getBoundingClientRect();
     const lh = parseFloat(getComputedStyle(first).lineHeight) || 26;
     const item = b.node.type.name === "listItem" || b.node.type.name === "taskItem";
-    const left = Math.max(0, dom.getBoundingClientRect().left - box.left - (item ? 22 : 0) - 50);
+    const width = touch.current ? 26 : 50; // phones show only the grip
+    const left = Math.max(0, dom.getBoundingClientRect().left - box.left - (item ? 22 : 0) - width);
     return { block: b, left, top: fr.top - box.top + Math.min(lh, fr.height || lh) / 2 - 12 };
   };
 
@@ -869,9 +897,9 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
 
       {handle && (
         <div className="sn-handle" data-held={held || undefined} style={{ left: handle.left, top: handle.top }} onMouseDown={(e) => e.preventDefault()}>
-          <button type="button" className="sn-add" onClick={addBelow} title="Add a block below" aria-label="Add a block below">
+          {!touch.current && <button type="button" className="sn-add" onClick={addBelow} title="Add a block below" aria-label="Add a block below">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
-          </button>
+          </button>}
           <button
             type="button"
             className="sn-grip"

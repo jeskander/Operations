@@ -370,21 +370,64 @@ const INDENTED = ["paragraph", "heading", "blockquote", "codeBlock", "callout", 
 export function indentStep(editor: Editor, by: 1 | -1): boolean {
   const { state, view } = editor;
   const { $from } = state.selection;
+  // The line you're on: the innermost list item, and the innermost block that sits in the note, a toggle or a callout.
+  let di = 0;
+  let du = 0;
   for (let d = $from.depth; d > 0; d--) {
-    const n = $from.node(d);
-    if (ITEM.has(n.type.name)) {
-      const done = by > 0 ? editor.commands.sinkListItem(n.type.name) : editor.commands.liftListItem(n.type.name);
-      if (done) return true;
-      break; // the first item: nest or un-nest the whole list instead
+    if (!di && ITEM.has($from.node(d).type.name)) di = d;
+    if (!du && HOLDS.has($from.node(d - 1).type.name)) du = d;
+  }
+  if (!du) return true;
+  const unit = $from.node(du);
+  const unitPos = $from.before(du);
+  const setIndent = (pos: number, node: PMNode, indent: number) => {
+    indent = Math.max(0, Math.min(4, indent));
+    if (!INDENTED.includes(node.type.name) || indent === (node.attrs.indent ?? 0)) return;
+    const tr = view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent });
+    if (/List$/.test(node.type.name)) {
+      // Back level with the list next to it: one list again, so its points nest as usual.
+      const same = (n: PMNode | null | undefined) => !!n && n.type === node.type && (n.attrs.indent ?? 0) === indent;
+      const end = pos + node.nodeSize;
+      if (same(tr.doc.resolve(end).nodeAfter)) tr.join(end);
+      if (same(tr.doc.resolve(pos).nodeBefore)) tr.join(pos);
     }
+    view.dispatch(tr);
+  };
+
+  if (di) {
+    const item = $from.node(di);
+    const list = $from.node(di - 1);
+    const topList = di - 1 === du; // the list sits right in the note / toggle, not inside another item
+    if (by > 0) {
+      if (editor.commands.sinkListItem(item.type.name)) return true;
+      if (!topList) return true; // first item of a nested list: nothing to nest under
+      // The list's first item: indent just this item, by moving it into its own indented list.
+      if (list.childCount > 1) {
+        const tr = state.tr;
+        const itemFrom = $from.before(di);
+        const offset = state.selection.from - itemFrom;
+        tr.delete(itemFrom, itemFrom + item.nodeSize);
+        tr.insert(unitPos, list.type.create({ ...list.attrs, indent: Math.min(4, (list.attrs.indent ?? 0) + 1) }, item));
+        view.dispatch(tr.setSelection(near(tr, unitPos + 1 + offset)));
+        return true;
+      }
+      setIndent(unitPos, unit, (unit.attrs.indent ?? 0) + 1);
+      return true;
+    }
+    if (!topList) return editor.commands.liftListItem(item.type.name) || true;
+    if ((unit.attrs.indent ?? 0) > 0) return setIndent(unitPos, unit, unit.attrs.indent - 1), true;
+    nest(view, -1); // a list inside a toggle comes out of it
+    return true;
   }
-  if (nest(view, by)) return true;
-  const top = $from.depth ? $from.node(1) : null;
-  if (top && INDENTED.includes(top.type.name)) {
-    const indent = Math.max(0, Math.min(4, (top.attrs.indent ?? 0) + by));
-    if (indent !== (top.attrs.indent ?? 0)) view.dispatch(state.tr.setNodeMarkup($from.before(1), undefined, { ...top.attrs, indent }));
+
+  if (by > 0) {
+    if (nest(view, 1)) return true; // into the toggle (or callout) just above
+    setIndent(unitPos, unit, (unit.attrs.indent ?? 0) + 1);
+    return true;
   }
-  return true; // keep Tab in the note
+  if ((unit.attrs.indent ?? 0) > 0) setIndent(unitPos, unit, unit.attrs.indent - 1);
+  else nest(view, -1); // out of the toggle it's in
+  return true;
 }
 
 /** Tab / ⇧Tab: see indentStep. */
