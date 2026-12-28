@@ -18,6 +18,8 @@ import { DOMSerializer } from "@tiptap/pm/model";
 import { diffWords } from "@/shared/agent-types";
 import {
   BlockKeys,
+  ToggleState,
+  indentStep,
   BlockSelection,
   Callout,
   Indent,
@@ -31,6 +33,7 @@ import {
   groupAt,
   moveRange,
   turnIntoToggle,
+  moveCurrent,
   type BlockRef,
 } from "./blocks";
 
@@ -140,6 +143,17 @@ type Menu = { block: BlockRef; x: number; y: number; query: string; index: numbe
 type Drag = { block: BlockRef; a: number; b: number; moved: boolean; y0: number; target: number | null };
 type MenuItem = { id: string; label: string; section: string; keys?: string; glyph?: string; colour?: Colour | "none"; run: (b: BlockRef) => void };
 
+/** The phone's bar above the keyboard: what Tab, ⌘⇧↑↓ and ⌘/ do on a computer. */
+const PHONE_KEYS = [
+  { id: "out", label: "Outdent", glyph: "⇤" },
+  { id: "in", label: "Indent (into the toggle above)", glyph: "⇥" },
+  { id: "up", label: "Move block up", glyph: "↑" },
+  { id: "down", label: "Move block down", glyph: "↓" },
+  { id: "menu", label: "Turn into, colour, duplicate, delete", glyph: "⋮⋮" },
+  { id: "undo", label: "Undo", glyph: "↶" },
+  { id: "done", label: "Done", glyph: "Done" },
+] as const;
+
 type TableBox = { pos: number; top: number; left: number; width: number; height: number };
 
 /** Inside the paragraph of cell (r, c) of the table at pos. */
@@ -182,6 +196,11 @@ const textOf = (html: string) => {
 
 export default function StudyNote({ html, onChange, label, onAsk }: Props) {
   const lastEmitted = useRef(html);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+  const [focused, setFocused] = useState(false);
+  const [kbBottom, setKbBottom] = useState(0);
   const wrap = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<{ x: number; y: number; below: boolean } | null>(null);
   const [slash, setSlash] = useState<{ range: Range; query: string; x: number; y: number; up?: boolean; index: number } | null>(null);
@@ -197,6 +216,8 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [line, setLine] = useState<{ top: number; left: number; width: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
+  const ghost = useRef<HTMLDivElement | null>(null);
+  const [held, setHeld] = useState(false);
   const [tableSel, setTableSel] = useState<TableBox | null>(null);
   const [tableHover, setTableHover] = useState<TableBox | null>(null);
   const touch = useRef(false);
@@ -224,6 +245,7 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
       Callout,
       Indent,
       TypedBlocks,
+      ToggleState,
       BlockSelection,
       BlockKeys.configure({ lastColour: () => lastColourRef.current, onColour: (c) => setLastColour(c as Colour) }),
       Placeholder.configure({
@@ -263,15 +285,22 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
       },
     },
     onUpdate: ({ editor: e }) => {
-      lastEmitted.current = e.getHTML();
-      onChange(lastEmitted.current);
+      // Hand the note over after a short pause, not on every key (phones, long notes).
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(() => {
+        saveTimer.current = null;
+        lastEmitted.current = e.getHTML();
+        onChangeRef.current(lastEmitted.current);
+      }, 400);
       if (!dragRef.current) setHandle(null);
       setTableHover(null);
       place(e);
     },
     onSelectionUpdate: ({ editor: e }) => place(e),
+    onFocus: () => setFocused(true),
     onBlur: () =>
       setTimeout(() => {
+        setFocused(!!editorRef.current?.isFocused);
         if (!wrap.current?.contains(document.activeElement)) {
           setBar(null);
           setSlash(null);
@@ -281,9 +310,84 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
   const editorRef = useRef<Editor | null>(null);
   editorRef.current = editor;
 
-  // A change from elsewhere (Claude, Undo): show it.
+  // Opening or closing a toggle never focuses the note: on a phone that brought up the keyboard and jumped to the cursor.
   useEffect(() => {
-    if (!editor || html === lastEmitted.current) return;
+    const root = wrap.current;
+    if (!root || !editor) return;
+    const button = (ev: Event) => {
+      const t = ev.target as HTMLElement | null;
+      const b = t?.closest?.(".sn-details > button") as HTMLElement | null;
+      return b && editor.view.dom.contains(b) ? b : null;
+    };
+    const stop = (ev: Event) => {
+      if (!button(ev)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+    };
+    const click = (ev: Event) => {
+      const b = button(ev);
+      if (!b) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const el = b.parentElement as HTMLElement;
+      const { state, view } = editor;
+      let at = -1;
+      try {
+        const $ = state.doc.resolve(view.posAtDOM(el, 0));
+        for (let d = $.depth; d > 0; d--) if ($.node(d).type.name === "details" && view.nodeDOM($.before(d)) === el) at = $.before(d);
+      } catch {
+        /* not in the note */
+      }
+      const node = at >= 0 ? state.doc.nodeAt(at) : null;
+      if (node) view.dispatch(state.tr.setNodeMarkup(at, undefined, { ...node.attrs, open: !node.attrs.open }));
+    };
+    root.addEventListener("pointerdown", stop, true);
+    root.addEventListener("mousedown", stop, true);
+    root.addEventListener("click", click, true);
+    return () => {
+      root.removeEventListener("pointerdown", stop, true);
+      root.removeEventListener("mousedown", stop, true);
+      root.removeEventListener("click", click, true);
+    };
+  }, [editor]);
+
+  // While typing on a phone, the page's own bottom bar steps aside for the note's bar.
+  useEffect(() => {
+    if (!(focused && touch.current)) return;
+    document.body.dataset.editing = "";
+    return () => {
+      delete document.body.dataset.editing;
+    };
+  }, [focused]);
+
+  // The phone bar sits just above the keyboard.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const fit = () => setKbBottom(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
+    fit();
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+    };
+  }, []);
+
+  // Save what's typed when leaving.
+  useEffect(
+    () => () => {
+      if (saveTimer.current && editor) {
+        clearTimeout(saveTimer.current);
+        onChangeRef.current(editor.getHTML());
+      }
+    },
+    [editor],
+  );
+
+  // A change from elsewhere (Claude, Undo): show it, unless you're mid-typing (yours saves in a moment).
+  useEffect(() => {
+    if (!editor || html === lastEmitted.current || saveTimer.current || editor.view.composing) return;
     lastEmitted.current = html;
     editor.commands.setContent(html, { emitUpdate: false });
   }, [html, editor]);
@@ -452,6 +556,7 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
       if (b.index >= x && b.index <= y) [a, c] = [x, y];
     }
     dragRef.current = { block: b, a, b: c, moved: false, y0: ev.clientY, target: null };
+    setHeld(true);
   };
 
   const doms = (e: Editor, d: Drag) => {
@@ -471,9 +576,24 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
     if (!d.moved && Math.abs(ev.clientY - d.y0) < 4) return;
     if (!d.moved) {
       d.moved = true;
-      doms(e, d).forEach((el) => el.classList.add("sn-dragging"));
+      const els = doms(e, d);
+      // Lift a copy of the block(s) that follows the pointer; the originals fade where they were.
+      if (els.length && wrap.current) {
+        const box = rel();
+        const first = els[0].getBoundingClientRect();
+        const g = document.createElement("div");
+        g.className = "sn-ghost sn-text";
+        g.style.left = `${first.left - box.left}px`;
+        g.style.top = `${first.top - box.top}px`;
+        g.style.width = `${first.width}px`;
+        els.forEach((el) => g.appendChild(el.cloneNode(true)));
+        wrap.current.appendChild(g);
+        ghost.current = g;
+      }
+      els.forEach((el) => el.classList.add("sn-dragging"));
       setBar(null);
     }
+    if (ghost.current) ghost.current.style.transform = `translateY(${ev.clientY - d.y0}px)`;
     const g = groupAt(e.state.doc, d.block.group.start);
     const box = rel();
     let t = g.node.childCount;
@@ -506,6 +626,9 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
     const d = dragRef.current;
     dragRef.current = null;
     setLine(null);
+    ghost.current?.remove();
+    ghost.current = null;
+    setHeld(false);
     if (!e || !d) return;
     doms(e, d).forEach((el) => el.classList.remove("sn-dragging"));
     if (!d.moved) return openMenu(d.block);
@@ -719,8 +842,33 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
 
       <EditorContent editor={editor} />
 
+      {editor && focused && touch.current && (
+        <div className="sn-keys" style={{ bottom: kbBottom }} role="toolbar" aria-label="Block" onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+          {PHONE_KEYS.map((k) => (
+            <button
+              key={k.label}
+              type="button"
+              aria-label={k.label}
+              title={k.label}
+              onClick={() => {
+                if (k.id === "done") return editor.commands.blur();
+                if (k.id === "menu") {
+                  const b = blockAt(editor.state.doc, editor.state.selection.from);
+                  return b && openMenu(b);
+                }
+                if (k.id === "out" || k.id === "in") return indentStep(editor, k.id === "in" ? 1 : -1);
+                if (k.id === "up" || k.id === "down") return moveCurrent(editor, k.id === "down" ? 1 : -1);
+                if (k.id === "undo") return editor.chain().undo().run();
+              }}
+            >
+              {k.glyph}
+            </button>
+          ))}
+        </div>
+      )}
+
       {handle && (
-        <div className="sn-handle" style={{ left: handle.left, top: handle.top }} onMouseDown={(e) => e.preventDefault()}>
+        <div className="sn-handle" data-held={held || undefined} style={{ left: handle.left, top: handle.top }} onMouseDown={(e) => e.preventDefault()}>
           <button type="button" className="sn-add" onClick={addBelow} title="Add a block below" aria-label="Add a block below">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>
           </button>
@@ -737,6 +885,9 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
               if (e && dragRef.current) doms(e, dragRef.current).forEach((el) => el.classList.remove("sn-dragging"));
               dragRef.current = null;
               setLine(null);
+              ghost.current?.remove();
+              ghost.current = null;
+              setHeld(false);
             }}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden>

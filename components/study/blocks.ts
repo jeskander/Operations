@@ -235,7 +235,7 @@ export function toggleTr(tr: Transaction): boolean {
   if (!tb.isTextblock || tb.type.name === "detailsSummary") return false;
   const d = $from.depth;
   try {
-    const node = s.nodes.details.createChecked({ open: true }, [s.nodes.detailsSummary.createChecked(null, tb.content.size ? Fragment.from(tb.content) : undefined), s.nodes.detailsContent.createChecked(null, s.nodes.paragraph.create())]);
+    const node = s.nodes.details.createChecked({ open: false }, [s.nodes.detailsSummary.createChecked(null, tb.content.size ? Fragment.from(tb.content) : undefined), s.nodes.detailsContent.createChecked(null, s.nodes.paragraph.create())]);
     const from = $from.before(d);
     tr.replaceWith(from, $from.after(d), node);
     tr.setSelection(TextSelection.create(tr.doc, from + 2 + tb.content.size));
@@ -326,13 +326,23 @@ function nest(view: EditorView, by: 1 | -1): boolean {
     const prev = parent.child(index - 1);
     const prevPos = from - prev.nodeSize;
     let at: number;
+    let blank: number | null = null; // an empty toggle's (or callout's) blank line, which the block replaces
+    const isBlank = (n: PMNode) => n.childCount === 1 && n.child(0).isTextblock && n.child(0).content.size === 0;
     if (prev.type.name === "details") {
       tr.setNodeMarkup(prevPos, undefined, { ...prev.attrs, open: true });
-      at = prevPos + 1 + prev.child(0).nodeSize + prev.child(1).nodeSize - 1; // end of the toggle's inside
-    } else if (prev.type.name === "callout") at = prevPos + prev.nodeSize - 1;
-    else return false;
+      const inside = prev.child(1);
+      const insideStart = prevPos + 1 + prev.child(0).nodeSize + 1;
+      at = insideStart + inside.content.size; // end of the toggle's inside
+      if (isBlank(inside)) blank = insideStart;
+    } else if (prev.type.name === "callout") {
+      at = prevPos + prev.nodeSize - 1;
+      if (isBlank(prev)) blank = prevPos + 1;
+    } else return false;
     tr.delete(from, to);
-    tr.insert(at, unit);
+    if (blank !== null) {
+      tr.replaceWith(blank, blank + 2, unit);
+      at = blank;
+    } else tr.insert(at, unit);
     view.dispatch(tr.setSelection(near(tr, at + offset)).scrollIntoView());
     return true;
   }
@@ -354,9 +364,30 @@ function nest(view: EditorView, by: 1 | -1): boolean {
   return true;
 }
 
-const INDENTED = ["paragraph", "heading", "blockquote", "codeBlock", "callout", "bulletList", "orderedList", "taskList", "table"];
+const INDENTED = ["paragraph", "heading", "blockquote", "codeBlock", "callout", "bulletList", "orderedList", "taskList", "table", "details"];
 
-/** Tab / ⇧Tab: nest list items; anything else steps in or out (up to 4). */
+/** Tab / ⇧Tab (and the phone's indent buttons): nest list items, go into or out of a toggle, else step in or out (up to 4). */
+export function indentStep(editor: Editor, by: 1 | -1): boolean {
+  const { state, view } = editor;
+  const { $from } = state.selection;
+  for (let d = $from.depth; d > 0; d--) {
+    const n = $from.node(d);
+    if (ITEM.has(n.type.name)) {
+      const done = by > 0 ? editor.commands.sinkListItem(n.type.name) : editor.commands.liftListItem(n.type.name);
+      if (done) return true;
+      break; // the first item: nest or un-nest the whole list instead
+    }
+  }
+  if (nest(view, by)) return true;
+  const top = $from.depth ? $from.node(1) : null;
+  if (top && INDENTED.includes(top.type.name)) {
+    const indent = Math.max(0, Math.min(4, (top.attrs.indent ?? 0) + by));
+    if (indent !== (top.attrs.indent ?? 0)) view.dispatch(state.tr.setNodeMarkup($from.before(1), undefined, { ...top.attrs, indent }));
+  }
+  return true; // keep Tab in the note
+}
+
+/** Tab / ⇧Tab: see indentStep. */
 export const Indent = Extension.create({
   name: "snIndent",
   priority: 50, // after tables (Tab moves cells) and lists (Tab nests)
@@ -367,32 +398,39 @@ export const Indent = Extension.create({
         indent: {
           default: 0,
           parseHTML: (el) => Number(el.getAttribute("data-indent")) || 0,
-          renderHTML: (a) => (a.indent ? { "data-indent": a.indent, style: `margin-left:${a.indent * 1.6}em` } : {}),
+          renderHTML: (a) => (a.indent ? { "data-indent": a.indent, style: `--sn-indent:${a.indent}` } : {}),
         },
       },
     },
   ],
   addKeyboardShortcuts() {
-    const step = (by: 1 | -1) => () => {
-      const { state, view } = this.editor;
-      const { $from } = state.selection;
-      for (let d = $from.depth; d > 0; d--) {
-        const n = $from.node(d);
-        if (ITEM.has(n.type.name)) {
-          const done = by > 0 ? this.editor.commands.sinkListItem(n.type.name) : this.editor.commands.liftListItem(n.type.name);
-          if (done) return true;
-          break; // the first item: nest or un-nest the whole list instead
-        }
-      }
-      if (nest(view, by)) return true;
-      const top = $from.depth ? $from.node(1) : null;
-      if (top && INDENTED.includes(top.type.name)) {
-        const indent = Math.max(0, Math.min(4, (top.attrs.indent ?? 0) + by));
-        view.dispatch(state.tr.setNodeMarkup($from.before(1), undefined, { ...top.attrs, indent }));
-      }
-      return true; // keep Tab in the note
-    };
+    const step = (by: 1 | -1) => () => indentStep(this.editor, by);
     return { Tab: step(1), "Shift-Tab": step(-1) };
+  },
+});
+
+/** Marks toggles with nothing inside (sn-empty), so their arrow can show it. */
+export const ToggleState = Extension.create({
+  name: "snToggleState",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          decorations(state) {
+            const decos: Decoration[] = [];
+            state.doc.descendants((n, pos) => {
+              if (n.type.name !== "details") return;
+              const inside = n.childCount > 1 ? n.child(1) : null;
+              const empty = !inside || (inside.childCount === 1 && inside.child(0).isTextblock && inside.child(0).content.size === 0);
+              const indent = n.attrs.indent ?? 0;
+              if (empty || indent)
+                decos.push(Decoration.node(pos, pos + n.nodeSize, { ...(empty ? { class: "sn-empty" } : {}), ...(indent ? { "data-indent": String(indent), style: `--sn-indent:${indent}` } : {}) }));
+            });
+            return DecorationSet.create(state.doc, decos);
+          },
+        },
+      }),
+    ];
   },
 });
 

@@ -419,3 +419,76 @@
 .sn-tablebar button[data-danger] { color: var(--rose); }
 .sn-text [data-type="detailsContent"] > .sn-details, .sn-text .sn-callout > .sn-details { margin-left: 0; }
 .sn-askerror { margin: 0 0 6px; color: var(--rose); font-size: 0.85rem; }
+
+/* Toggles: a solid arrow when there's something inside, a faint one when empty. */
+.sn-text .sn-details > button { color: var(--ink); }
+.sn-text .sn-details.sn-empty > button { color: var(--graphite); opacity: 0.4; }
+.sn-text .sn-details.sn-empty > button:hover { opacity: 0.8; }
+
+/* Indent (Tab), also for toggles, whose arrow hangs in the margin. */
+.sn-text [data-indent] { margin-left: calc(var(--sn-indent, 0) * 1.6em); }
+.sn-text .sn-details[data-indent] { margin-left: calc(var(--sn-indent, 0) * 1.6em - 1.75em); }
+
+/* Dragging: the handle is held, a lifted copy follows the pointer. */
+.sn-handle[data-held] .sn-grip { color: var(--ink); background: var(--paper-2); cursor: grabbing; transform: scale(1.1); }
+.sn-ghost {
+  position: absolute;
+  z-index: 17;
+  pointer-events: none;
+  margin: 0;
+  padding: 4px 8px;
+  max-height: 240px;
+  overflow: hidden;
+  background: var(--lift);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgb(var(--shade) / 0.2);
+  opacity: 0.94;
+  animation: sn-lift 0.14s ease-out forwards;
+}
+.sn-ghost > * + * { margin-top: 0.5em; }
+@keyframes sn-lift {
+  from { box-shadow: 0 0 0 rgb(var(--shade) / 0); scale: 1; rotate: 0deg; }
+  to { box-shadow: 0 10px 28px rgb(var(--shade) / 0.2); scale: 1.015; rotate: -0.4deg; }
+}
+.sn-text .sn-dragging { opacity: 0.25; transition: opacity 0.12s; }
+
+/* The phone bar above the keyboard. */
+.sn-keys {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--lift);
+  border-top: 1px solid var(--hairline);
+  box-shadow: 0 -4px 14px rgb(var(--shade) / 0.08);
+}
+.sn-keys button {
+  flex: 1;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+}
+.sn-keys button:active { background: var(--paper-2); }
+.sn-keys button:last-child { flex: 1.4; font-size: 0.9rem; font-weight: 600; color: var(--accent); }
+
+/* A computer: a little smaller and tighter. */
+@media (min-width: 821px) and (hover: hover) {
+  .sn { padding: 14px 32px 28px 64px; }
+  .sn-head { position: absolute; top: 8px; right: 10px; margin: 0; min-height: 0; }
+  .sn-text { font-size: 0.97rem; line-height: 1.68; }
+  .sn-text > * + * { margin-top: 0.6em; }
+  .sn-text h1 { font-size: 1.55rem; }
+  .sn-text h2 { font-size: 1.18rem; margin-top: 1.3em; }
+  .sn-text h3 { font-size: 1.02rem; margin-top: 1.1em; }
+  .sn-text table { font-size: 0.9rem; }
+}
+
+/* While typing on a phone, the agent bubble steps aside for the bar. */
+body[data-editing] .ag-bubble { display: none; }
