@@ -40,7 +40,7 @@
   .snb { padding: 22px 26px 26px 10px; }
   .snb .bn-editor { font-size: 0.97rem; padding-inline: 58px 10px; }
 }
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .snb .bn-editor { padding-inline: 34px 6px; font-size: 1rem; }
   .snb .bn-side-menu button[aria-label="Add block"] { display: none; }
   .snb-menu-item kbd { display: none; }
@@ -74,8 +74,8 @@
 
 /* Toggles: a solid arrow with something inside, a faint one when empty */
 .snb .bn-toggle-button { color: var(--ink); }
-.snb .bn-block:not(:has(> .bn-toggle-wrapper > .bn-toggle-slot > .bn-block-group)) > .bn-toggle-wrapper > .bn-toggle-button,
-.snb .bn-block:not(:has(> .bn-block-group)) > .bn-toggle-wrapper > .bn-toggle-button { opacity: 0.4; }
+/* (a toggle's contents are the .bn-block-group in its slot; an empty toggle has none, or an empty one) */
+.snb .bn-toggle-wrapper:not(:has(> .bn-toggle-slot > .bn-block-group > .bn-block-outer)) > .bn-toggle-button { opacity: 0.35; }
 .snb .bn-block-content[data-content-type="toggleListItem"] { font-weight: 600; }
 
 /* Callout */
@@ -171,3 +171,7 @@ body[data-editing] .ag-bubble { display: none; }
 
 /* Room under the note, so closing a toggle near the end never pulls the page down. */
 .snb { margin-bottom: 40vh; }
+
+/* Touch drag: the line where the block will land */
+.snb-dropline { position: fixed; z-index: 60; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; box-shadow: 0 0 0 2px rgb(var(--shade) / 0.08); }
+body:has(.snb) .bn-side-menu button[draggable="true"] { touch-action: none; }

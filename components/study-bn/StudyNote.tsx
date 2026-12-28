@@ -39,6 +39,9 @@ import { diffWords } from "@/shared/agent-types";
 import { blocksToHtml, noteSig, type NoteBlock, type NoteDoc } from "@/lib/note-blocks";
 import { htmlToBlocks } from "./convert";
 
+/** A phone or tablet: no hover, or a finger as the main pointer (some Android phones say they can hover). */
+const TOUCH = "(hover: none), (pointer: coarse)";
+
 type AnyEditor = BlockNoteEditor<any, any, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type BNBlock = { id: string; type: string; props?: Record<string, unknown>; content?: unknown; children?: BNBlock[] };
 
@@ -391,7 +394,7 @@ export default function StudyNote({ doc, html, onChange, onAsk }: Props) {
 
   const touchRef = useRef(false);
   useEffect(() => {
-    touchRef.current = matchMedia("(hover: none)").matches;
+    touchRef.current = matchMedia(TOUCH).matches;
     setTouch(touchRef.current);
   }, []);
 
@@ -424,6 +427,132 @@ export default function StudyNote({ doc, html, onChange, onAsk }: Props) {
   h.lastColour = lastColour;
   h.setLastColour = setLastColourState;
   hooks.set(editor, h);
+
+  // Touch drag: press the ⋮⋮ handle and slide; a line shows where the block goes; let go to drop it.
+  useEffect(() => {
+    if (!matchMedia(TOUCH).matches) return;
+    const root = editor.domElement;
+    if (!root) return;
+    type Drag = { id: string; el: HTMLElement; y0: number; on: boolean; target?: { id: string; place: "before" | "after" } };
+    let drag: Drag | null = null;
+    let line: HTMLDivElement | null = null;
+    let fade: HTMLStyleElement | null = null;
+    let scroll = 0;
+    let suppressUntil = 0;
+
+    const contentOf = (outer: Element) => outer.querySelector(":scope > .bn-block > .bn-block-content, :scope > .bn-block > .bn-toggle-wrapper > .bn-toggle-slot > .bn-block-content") as HTMLElement | null;
+    /** The block whose first line is level with y (the one the handle sits beside). */
+    const blockAt = (y: number): HTMLElement | null => {
+      let best: HTMLElement | null = null;
+      let bestD = Infinity;
+      for (const outer of root.querySelectorAll<HTMLElement>(".bn-block-outer[data-id]")) {
+        const c = contentOf(outer);
+        if (!c || outer.offsetParent === null) continue;
+        const r = c.getBoundingClientRect();
+        const d = y < r.top ? r.top - y : y > r.top + 40 ? y - r.top - 40 : 0;
+        if (d < bestD || (d === bestD && best && best.contains(outer))) {
+          bestD = d;
+          best = outer;
+        }
+      }
+      return best;
+    };
+
+    const place = (y: number) => {
+      if (!drag) return;
+      let best: { outer: HTMLElement; rect: DOMRect; d: number } | null = null;
+      for (const outer of root.querySelectorAll<HTMLElement>(".bn-block-outer[data-id]")) {
+        if (outer.offsetParent === null || drag.el.contains(outer)) continue;
+        const c = contentOf(outer);
+        if (!c) continue;
+        const rect = c.getBoundingClientRect();
+        const d = Math.abs(y - (rect.top + rect.height / 2));
+        if (!best || d < best.d) best = { outer, rect, d };
+      }
+      if (!best || !line) return;
+      const after = y > best.rect.top + best.rect.height / 2;
+      drag.target = { id: best.outer.dataset.id!, place: after ? "after" : "before" };
+      // After a block with something nested in it, the line goes under all of that.
+      const under = after ? best.outer.getBoundingClientRect().bottom : best.rect.top;
+      line.style.top = `${under - 1}px`;
+      line.style.left = `${best.rect.left}px`;
+      line.style.width = `${best.rect.width}px`;
+    };
+
+    const tick = () => {
+      if (!drag?.on || !scroll) return;
+      window.scrollBy(0, scroll);
+      requestAnimationFrame(tick);
+    };
+
+    const onStart = (e: TouchEvent) => {
+      const grip = (e.target as HTMLElement).closest?.('.bn-side-menu button[draggable="true"]') as HTMLElement | null;
+      if (!grip) return;
+      const r = grip.getBoundingClientRect();
+      const el = blockAt(r.top + r.height / 2);
+      if (!el?.dataset.id) return;
+      drag = { id: el.dataset.id, el, y0: e.touches[0].clientY, on: false };
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!drag) return;
+      const y = e.touches[0].clientY;
+      if (!drag.on) {
+        if (Math.abs(y - drag.y0) < 8) return;
+        drag.on = true;
+        fade = document.createElement("style");
+        fade.textContent = `.snb .bn-block-outer[data-id="${drag.id.replace(/[^\w-]/g, "")}"] > .bn-block { opacity: 0.4; }`;
+        document.head.appendChild(fade);
+        line = document.createElement("div");
+        line.className = "snb-dropline";
+        document.body.appendChild(line);
+        navigator.vibrate?.(8);
+      }
+      e.preventDefault();
+      place(y);
+      const was = scroll;
+      scroll = y < 90 ? -10 : y > window.innerHeight - 90 ? 10 : 0;
+      if (scroll && !was) requestAnimationFrame(tick);
+    };
+    const onEnd = () => {
+      const d = drag;
+      drag = null;
+      scroll = 0;
+      line?.remove();
+      line = null;
+      fade?.remove();
+      fade = null;
+      if (!d?.on) return;
+      suppressUntil = Date.now() + 600; // the tap that ends a drag doesn't open the menu
+      const t = d.target;
+      if (!t || t.id === d.id) return;
+      const block = editor.getBlock(d.id);
+      if (!block) return;
+      editor.transact(() => {
+        editor.removeBlocks([d.id]);
+        editor.insertBlocks([block] as never, t.id, t.place);
+      });
+    };
+    const onClick = (e: MouseEvent) => {
+      if (Date.now() < suppressUntil && (e.target as HTMLElement).closest?.(".bn-side-menu")) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    };
+    document.addEventListener("touchstart", onStart, { passive: true });
+    document.addEventListener("touchmove", onMove, { passive: false });
+    document.addEventListener("touchend", onEnd);
+    document.addEventListener("touchcancel", onEnd);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("touchstart", onStart);
+      document.removeEventListener("touchmove", onMove);
+      document.removeEventListener("touchend", onEnd);
+      document.removeEventListener("touchcancel", onEnd);
+      document.removeEventListener("click", onClick, true);
+      line?.remove();
+      fade?.remove();
+    };
+  }, [editor]);
 
   // Opening or closing a toggle puts the cursor at the start of its line.
   useEffect(() => {
@@ -578,6 +707,8 @@ export default function StudyNote({ doc, html, onChange, onAsk }: Props) {
         dragHandleMenu={() => (
           <DragHandleMenu>
             <OptionsItem onOpen={(id) => h.openMenu(id)} />
+            <MoveItem by={-1} />
+            <MoveItem by={1} />
             <DuplicateItem />
             <BlockColorsItem>Colours</BlockColorsItem>
             <RemoveBlockItem>Delete</RemoveBlockItem>
@@ -898,6 +1029,25 @@ function OptionsItem({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <Components.Generic.Menu.Item className="bn-menu-item" onClick={() => onOpen(block.id)}>
       Turn into…
+    </Components.Generic.Menu.Item>
+  );
+}
+
+function MoveItem({ by }: { by: 1 | -1 }) {
+  const Components = useComponentsContext()!;
+  const editor = useBlockNoteEditor() as AnyEditor;
+  const block = useExtensionState(SideMenuExtension, { editor, selector: (s) => s?.block });
+  if (!block) return null;
+  return (
+    <Components.Generic.Menu.Item
+      className="bn-menu-item"
+      onClick={() => {
+        editor.setTextCursorPosition(block.id, "start");
+        if (by < 0) editor.moveBlocksUp();
+        else editor.moveBlocksDown();
+      }}
+    >
+      {by < 0 ? "Move up" : "Move down"}
     </Components.Generic.Menu.Item>
   );
 }
