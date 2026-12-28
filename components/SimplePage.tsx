@@ -8,7 +8,7 @@ import Editable from "./Editable";
 import Sheet from "./Sheet";
 import type { Version } from "./VersionSwitch";
 
-const StudyNote = dynamic(() => import("./study/StudyNote"), { ssr: false, loading: () => <p className="empty reading">Loading…</p> });
+const StudyNote = dynamic(() => import("./study-bn/StudyNote"), { ssr: false, loading: () => <p className="empty reading">Loading…</p> });
 
 /** Ask on a selected passage: Claude's rewrite of it, shown for Accept / Reject. */
 async function askPassage(id: string, html: string, instruction: string): Promise<string> {

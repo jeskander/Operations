@@ -1,0 +1,173 @@
+/* The study note (snb- prefix): components/study-bn/StudyNote.tsx, on BlockNote. Tokens only, so dark mode works. */
+
+.snb {
+  --hl-yellow: rgb(250 204 21 / 0.38);
+  --hl-green: rgb(74 222 128 / 0.3);
+  --hl-blue: rgb(96 165 250 / 0.3);
+  --hl-red: rgb(248 113 113 / 0.3);
+  --snb-pick: rgb(96 165 250 / 0.16);
+  position: relative;
+  /* Opening or closing a toggle leaves the toggle where it is (the browser would hold the cursor's line still). */
+  overflow-anchor: none;
+  padding: 26px 18px 30px 6px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+}
+
+/* BlockNote in our tokens */
+.snb .bn-container {
+  --bn-font-family: var(--sans);
+  --bn-colors-editor-text: var(--ink);
+  --bn-colors-editor-background: var(--surface);
+  --bn-colors-menu-text: var(--ink);
+  --bn-colors-menu-background: var(--lift);
+  --bn-colors-tooltip-text: var(--paper);
+  --bn-colors-tooltip-background: var(--ink);
+  --bn-colors-hovered-text: var(--ink);
+  --bn-colors-hovered-background: var(--paper-2);
+  --bn-colors-selected-text: var(--paper);
+  --bn-colors-selected-background: var(--ink);
+  --bn-colors-disabled-text: var(--graphite);
+  --bn-colors-disabled-background: var(--paper-2);
+  --bn-colors-shadow: rgb(var(--shade) / 0.12);
+  --bn-colors-border: var(--hairline);
+  --bn-colors-side-menu: var(--graphite);
+  --bn-border-radius: 8px;
+}
+.snb .bn-editor { padding-inline: 54px 10px; background: transparent; font-size: 1.0625rem; line-height: 1.7; }
+@media (min-width: 821px) and (hover: hover) {
+  .snb { padding: 22px 26px 26px 10px; }
+  .snb .bn-editor { font-size: 0.97rem; padding-inline: 58px 10px; }
+}
+@media (hover: none) {
+  .snb .bn-editor { padding-inline: 34px 6px; font-size: 1rem; }
+  .snb .bn-side-menu button[aria-label="Add block"] { display: none; }
+  .snb-menu-item kbd { display: none; }
+  body:has(.snb) .bn-formatting-toolbar { flex-wrap: wrap; max-width: calc(100vw - 16px); row-gap: 2px; }
+}
+.snb .bn-block-content[data-content-type="heading"] { --level: 1.6em; }
+.snb .bn-block-content[data-content-type="heading"][data-level="1"] { --level: 1.6em; }
+.snb .bn-block-content[data-content-type="heading"][data-level="2"] { --level: 1.3em; }
+.snb .bn-block-content[data-content-type="heading"][data-level="3"] { --level: 1.1em; }
+.snb .bn-block-content[data-content-type="table"] th, .snb .bn-block-content[data-content-type="table"] td { border-color: var(--hairline); }
+.snb .bn-block-content[data-content-type="table"] th { background: var(--paper-2); }
+.snb .bn-inline-content code { font-family: var(--mono); font-size: 0.88em; }
+
+/* Our four highlighter colours, see-through so they work on light and dark paper */
+.snb [data-style-type="backgroundColor"][data-value="yellow"], .snb [data-background-color="yellow"] { background-color: var(--hl-yellow); }
+.snb [data-style-type="backgroundColor"][data-value="green"], .snb [data-background-color="green"] { background-color: var(--hl-green); }
+.snb [data-style-type="backgroundColor"][data-value="blue"], .snb [data-background-color="blue"] { background-color: var(--hl-blue); }
+.snb [data-style-type="backgroundColor"][data-value="red"], .snb [data-background-color="red"] { background-color: var(--hl-red); }
+.snb [data-style-type="backgroundColor"] { border-radius: 3px; padding: 0.05em 0.1em; }
+.snb-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--hairline); }
+.snb-dot[data-color="yellow"] { background: var(--hl-yellow, rgb(250 204 21 / 0.38)); }
+.snb-dot[data-color="green"] { background: var(--hl-green, rgb(74 222 128 / 0.3)); }
+.snb-dot[data-color="blue"] { background: var(--hl-blue, rgb(96 165 250 / 0.3)); }
+.snb-dot[data-color="red"] { background: var(--hl-red, rgb(248 113 113 / 0.3)); }
+.snb-dot[data-color="none"] { background: linear-gradient(135deg, transparent 45%, var(--rose) 45%, var(--rose) 55%, transparent 55%); }
+.bn-container .snb-dot[data-color="yellow"] { background: rgb(250 204 21 / 0.38); }
+.bn-container .snb-dot[data-color="green"] { background: rgb(74 222 128 / 0.3); }
+.bn-container .snb-dot[data-color="blue"] { background: rgb(96 165 250 / 0.3); }
+.bn-container .snb-dot[data-color="red"] { background: rgb(248 113 113 / 0.3); }
+.snb-askbtn { font-weight: 600; color: var(--accent); white-space: nowrap; }
+
+/* Toggles: a solid arrow with something inside, a faint one when empty */
+.snb .bn-toggle-button { color: var(--ink); }
+.snb .bn-block:not(:has(> .bn-toggle-wrapper > .bn-toggle-slot > .bn-block-group)) > .bn-toggle-wrapper > .bn-toggle-button,
+.snb .bn-block:not(:has(> .bn-block-group)) > .bn-toggle-wrapper > .bn-toggle-button { opacity: 0.4; }
+.snb .bn-block-content[data-content-type="toggleListItem"] { font-weight: 600; }
+
+/* Callout */
+.snb-callout { display: flex; gap: 0.6em; width: 100%; padding: 0.7em 0.9em; border-radius: 10px; background: var(--paper-2); }
+.snb-callout-icon { user-select: none; }
+.snb-callout-text { flex: 1; min-width: 0; }
+
+/* Copy */
+.snb-copy {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--graphite);
+  opacity: 0.7;
+  cursor: pointer;
+}
+.snb-copy:hover { opacity: 1; background: var(--paper-2); }
+.snb-copy[data-state="done"] { opacity: 1; color: var(--sage); }
+
+/* Ask */
+.snb-ask {
+  position: absolute;
+  z-index: 30;
+  width: min(380px, calc(100% - 20px));
+  padding: 10px;
+  background: var(--lift);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(var(--shade) / 0.16);
+}
+.snb-askinput { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.92rem; outline: none; }
+.snb-askinput:focus { border-color: var(--accent); }
+.snb-askchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.snb-askchips button { height: 28px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.snb-askchips button:hover { background: var(--paper-2); }
+.snb .snb-askchips button.snb-accept { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.snb-askcancel { margin-left: auto; color: var(--graphite) !important; border-color: transparent !important; }
+.snb-askwait { margin: 4px 2px; color: var(--graphite); font-size: 0.92rem; }
+.snb-askerror { margin: 0 0 6px; color: var(--rose); font-size: 0.85rem; }
+.snb-askdiff { margin: 2px 2px 0; max-height: 220px; overflow-y: auto; line-height: 1.6; font-size: 0.95rem; white-space: pre-wrap; }
+.snb-askdiff ins { text-decoration: none; background: var(--sage-tint); color: var(--sage); }
+.snb-askdiff del { background: var(--rose-tint); color: var(--rose); }
+
+/* The block menu */
+.snb-menu-wrap { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgb(var(--shade) / 0.12); }
+.snb-menu {
+  width: min(300px, calc(100vw - 24px));
+  max-height: min(520px, 80vh);
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--lift);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  box-shadow: 0 14px 40px rgb(var(--shade) / 0.2);
+}
+.snb-menu-search { width: 100%; height: 34px; margin-bottom: 4px; padding: 0 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.9rem; outline: none; }
+.snb-menu-sec { margin: 8px 8px 2px; color: var(--graphite); font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.snb-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer; }
+.snb-menu-item:hover { background: var(--paper-2); }
+.snb-menu-item kbd { margin-left: auto; color: var(--graphite); font-family: var(--mono); font-size: 0.72rem; }
+.snb-menu-item[data-danger] { color: var(--rose); }
+
+/* The phone bar above the keyboard */
+.snb-keys {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--lift);
+  border-top: 1px solid var(--hairline);
+  box-shadow: 0 -4px 14px rgb(var(--shade) / 0.08);
+}
+.snb-keys button { flex: 1; height: 38px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 1.05rem; }
+.snb-keys button:active { background: var(--paper-2); }
+.snb-keys button:last-child { flex: 1.4; font-size: 0.9rem; font-weight: 600; color: var(--accent); }
+body[data-editing] .ag-bubble { display: none; }
+
+
+.snb .bn-container .bn-block-group .bn-block-group .bn-block-outer::before { display: none !important; }
+.snb .bn-block-content[data-content-type="bulletListItem"]::before { transform: translateY(-0.5em) scale(1.6); }
+.snb .bn-side-menu { transform: translateY(var(--snb-handle-shift, 0px)); }
+
+/* Room under the note, so closing a toggle near the end never pulls the page down. */
+.snb { margin-bottom: 40vh; }

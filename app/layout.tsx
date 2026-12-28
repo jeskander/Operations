@@ -4,7 +4,7 @@ import "@/shared/side-panel.css";
 import "@/shared/composer.css";
 import "@/shared/output-box.css";
 import "@/shared/agent.css";
-import "@/components/study/study-note.css";
+import "@/components/study-bn/study-note.css";
 import "./globals.css";
 import { THEME_SCRIPT } from "@/theme/theme";
 
