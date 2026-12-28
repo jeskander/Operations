@@ -504,3 +504,12 @@ body[data-editing] .ag-bubble { display: none; }
   .sn { padding-top: 26px; }
   .sn-head { position: absolute; top: 6px; right: 6px; margin: 0; min-height: 0; }
 }
+
+/* Live drag: the held block sits in the note, lifted a little, and the rest make room as it passes. */
+.sn[data-dragging] .sn-text { cursor: grabbing; }
+.sn[data-dragging] .sn-text .sn-block-selected {
+  background: var(--lift);
+  box-shadow: 0 0 0 6px var(--lift), 0 0 0 7px var(--hairline), 0 8px 22px 6px rgb(var(--shade) / 0.14);
+  border-radius: 8px;
+}
+.sn[data-dragging] .sn-handle { transition: top 0.08s ease-out, left 0.08s ease-out; }

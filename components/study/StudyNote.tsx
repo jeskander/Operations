@@ -13,8 +13,8 @@ import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-detai
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import { TableKit } from "@tiptap/extension-table";
-import { TextSelection } from "@tiptap/pm/state";
-import { DOMSerializer } from "@tiptap/pm/model";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import { DOMSerializer, type Node as PMNode } from "@tiptap/pm/model";
 import { diffWords } from "@/shared/agent-types";
 import {
   BlockKeys,
@@ -34,6 +34,13 @@ import {
   moveRange,
   turnIntoToggle,
   moveCurrent,
+  selectedBlocks,
+  exitGroup,
+  setQuiet,
+  setBlockSel,
+  joinListsAround,
+  blockKey,
+  type Group,
   type BlockRef,
 } from "./blocks";
 
@@ -140,7 +147,10 @@ function copyHtml(html: string) {
 type Ask = { from: number; to: number; text: string; html: string; stage: "prompt" | "thinking" | "result"; instruction: string; result?: { text: string; html: string }; error?: string };
 type Handle = { block: BlockRef; top: number; left: number };
 type Menu = { block: BlockRef; x: number; y: number; query: string; index: number };
-type Drag = { block: BlockRef; a: number; b: number; moved: boolean; y0: number; target: number | null };
+type Drag = { block: BlockRef; a: number; b: number; moved: boolean; x0: number; y0: number; xBase: number; startDoc: PMNode | null };
+
+/** How far sideways to drag for one step of indent (into the toggle above), or out. */
+const DRAG_STEP = 34;
 type MenuItem = { id: string; label: string; section: string; keys?: string; glyph?: string; colour?: Colour | "none"; run: (b: BlockRef) => void };
 
 /** The phone's bar above the keyboard: what Tab, ⌘⇧↑↓ and ⌘/ do on a computer. */
@@ -214,9 +224,7 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
   const [copied, setCopied] = useState(false);
   const [handle, setHandle] = useState<Handle | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [line, setLine] = useState<{ top: number; left: number; width: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
-  const ghost = useRef<HTMLDivElement | null>(null);
   const [held, setHeld] = useState(false);
   const [tableSel, setTableSel] = useState<TableBox | null>(null);
   const [tableHover, setTableHover] = useState<TableBox | null>(null);
@@ -583,93 +591,129 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
       const [x, y] = sel.anchor <= sel.head ? [sel.anchor, sel.head] : [sel.head, sel.anchor];
       if (b.index >= x && b.index <= y) [a, c] = [x, y];
     }
-    dragRef.current = { block: b, a, b: c, moved: false, y0: ev.clientY, target: null };
+    dragRef.current = { block: b, a, b: c, moved: false, x0: ev.clientX, y0: ev.clientY, xBase: ev.clientX, startDoc: null };
     setHeld(true);
   };
 
-  const doms = (e: Editor, d: Drag) => {
-    const g = groupAt(e.state.doc, d.block.group.start);
-    const out: HTMLElement[] = [];
-    for (let i = d.a; i <= d.b; i++) {
-      const el = e.view.nodeDOM(childPos(g, i)) as HTMLElement | null;
-      if (el?.classList) out.push(el);
-    }
-    return out;
+  /** The selected block(s) as a ref, for the handle. */
+  const selRef = (e: Editor): BlockRef | null => {
+    const r = selectedBlocks(e.state);
+    if (!r) return null;
+    return { group: r.g, index: r.a, pos: childPos(r.g, r.a), node: r.g.node.child(r.a) };
   };
+  /** Select the block that starts at pos, and the n after it. */
+  const selectAt = (e: Editor, tr: Transaction, pos: number, n: number) => {
+    const $ = tr.doc.resolve(pos);
+    const start = $.depth ? $.start() : 0;
+    const index = $.index();
+    setBlockSel(e.view, { start, anchor: index, head: index + n }, tr);
+  };
+  const rectOf = (e: Editor, g: Group, i: number) => (e.view.nodeDOM(childPos(g, i)) as HTMLElement | null)?.getBoundingClientRect?.() ?? null;
 
+  // The block itself moves through the note as you drag: up and down between blocks, out at the edge of a
+  // toggle or list, and sideways for one step of indent (into the toggle above when there is one).
   const onGripMove = (ev: React.PointerEvent) => {
     const e = editorRef.current;
     const d = dragRef.current;
     if (!e || !d) return;
-    if (!d.moved && Math.abs(ev.clientY - d.y0) < 4) return;
     if (!d.moved) {
+      if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 5) return;
       d.moved = true;
-      const els = doms(e, d);
-      // Lift a copy of the block(s) that follows the pointer; the originals fade where they were.
-      if (els.length && wrap.current) {
-        const box = rel();
-        const first = els[0].getBoundingClientRect();
-        const g = document.createElement("div");
-        g.className = "sn-ghost sn-text";
-        g.style.left = `${first.left - box.left}px`;
-        g.style.top = `${first.top - box.top}px`;
-        g.style.width = `${first.width}px`;
-        els.forEach((el) => g.appendChild(el.cloneNode(true)));
-        wrap.current.appendChild(g);
-        ghost.current = g;
-      }
-      els.forEach((el) => el.classList.add("sn-dragging"));
+      d.startDoc = e.state.doc;
+      setQuiet(true);
+      setBlockSel(e.view, { start: d.block.group.start, anchor: d.a, head: d.b });
       setBar(null);
+      wrap.current?.setAttribute("data-dragging", "");
     }
-    if (ghost.current) ghost.current.style.transform = `translateY(${ev.clientY - d.y0}px)`;
-    const g = groupAt(e.state.doc, d.block.group.start);
-    const box = rel();
-    let t = g.node.childCount;
-    let top = 0;
-    let prevBottom: number | null = null;
-    let left = 0;
-    let width = 0;
-    for (let i = 0; i < g.node.childCount; i++) {
-      const el = e.view.nodeDOM(childPos(g, i)) as HTMLElement | null;
-      if (!el?.getBoundingClientRect) continue;
-      const r = el.getBoundingClientRect();
-      left = r.left;
-      width = r.width;
-      if (ev.clientY < r.top + r.height / 2) {
-        t = i;
-        top = prevBottom === null ? r.top - 4 : (prevBottom + r.top) / 2;
-        break;
+    const y = ev.clientY;
+    for (let i = 0; i < 40; i++) {
+      const r = selectedBlocks(e.state);
+      if (!r) break;
+      const { g, a, b } = r;
+      const count = g.node.childCount;
+      const n = b - a;
+      // A whole list (one point, or all of them) moves as the list.
+      if (a === 0 && b === count - 1 && g.start && /List$/.test(g.node.type.name)) {
+        const $ = e.state.doc.resolve(g.start);
+        if (["doc", "detailsContent", "callout"].includes($.node($.depth - 1).type.name)) {
+          const tr = e.state.tr;
+          selectAt(e, tr, $.before($.depth), 0);
+          continue;
+        }
       }
-      prevBottom = r.bottom;
-      top = r.bottom + 4;
+      const prev = a > 0 ? rectOf(e, g, a - 1) : null;
+      const next = b < count - 1 ? rectOf(e, g, b + 1) : null;
+      const first = rectOf(e, g, a);
+      const last = rectOf(e, g, b);
+      const tr = e.state.tr;
+      if (prev && y < prev.top + prev.height / 2) {
+        const f = moveRange(tr, g, a, b, a - 1);
+        if (f === null) break;
+        setBlockSel(e.view, { start: g.start, anchor: f, head: f + n }, tr);
+      } else if (next && y > next.top + next.height / 2) {
+        const f = moveRange(tr, g, a, b, b + 2);
+        if (f === null) break;
+        setBlockSel(e.view, { start: g.start, anchor: f, head: f + n }, tr);
+      } else if (a === 0 && first && y < first.top - 8 && g.start) {
+        const at = exitGroup(tr, g, a, b, -1);
+        if (at === null) break;
+        selectAt(e, tr, /List$/.test(g.node.type.name) && !(a === 0 && b === count - 1) ? at + 1 : at, n);
+      } else if (b === count - 1 && last && y > last.bottom + 8 && g.start) {
+        const at = exitGroup(tr, g, a, b, 1);
+        if (at === null) break;
+        selectAt(e, tr, /List$/.test(g.node.type.name) && !(a === 0 && b === count - 1) ? at + 1 : at, n);
+      } else break;
     }
-    d.target = t;
-    setLine({ top: top - box.top - 1.5, left: left - box.left, width });
+    // Sideways: one block at a time.
+    const r = selectedBlocks(e.state);
+    const dx = ev.clientX - d.xBase;
+    if (r && r.a === r.b && Math.abs(dx) >= DRAG_STEP) {
+      const by = dx > 0 ? 1 : -1;
+      d.xBase += by * DRAG_STEP;
+      const tr = e.state.tr;
+      tr.setSelection(TextSelection.near(tr.doc.resolve(childPos(r.g, r.a) + 1)));
+      e.view.dispatch(tr);
+      indentStep(e, by);
+      const b = blockAt(e.state.doc, e.state.selection.from);
+      if (b) setBlockSel(e.view, { start: b.group.start, anchor: b.index, head: b.index });
+    }
+    const ref = selRef(e);
+    if (ref) setHandle(handleFor(e, ref));
     if (ev.clientY < 70) window.scrollBy(0, -14);
     else if (ev.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
   };
 
-  const onGripUp = () => {
+  /** Drop (or cancel): the whole drag becomes one Undo step. */
+  const finishDrag = (menuIfClick: boolean) => {
     const e = editorRef.current;
     const d = dragRef.current;
     dragRef.current = null;
-    setLine(null);
-    ghost.current?.remove();
-    ghost.current = null;
     setHeld(false);
+    setQuiet(false);
+    wrap.current?.removeAttribute("data-dragging");
     if (!e || !d) return;
-    doms(e, d).forEach((el) => el.classList.remove("sn-dragging"));
-    if (!d.moved) return openMenu(d.block);
-    if (d.target === null) return;
-    const g = groupAt(e.state.doc, d.block.group.start);
-    const tr = e.state.tr;
-    const first = moveRange(tr, g, d.a, d.b, d.target);
-    if (first === null) return;
-    const ng = groupAt(tr.doc, g.start);
-    tr.setSelection(TextSelection.near(tr.doc.resolve(childPos(ng, first) + 1)));
-    e.view.dispatch(tr);
-    e.commands.focus();
+    if (!d.moved) {
+      if (menuIfClick) openMenu(d.block);
+      return;
+    }
+    const r = selectedBlocks(e.state);
+    const at = r ? childPos(r.g, r.a) : e.state.selection.from;
+    const final = e.state.doc;
+    if (d.startDoc && !d.startDoc.eq(final)) {
+      setQuiet(true);
+      e.view.dispatch(e.state.tr.replaceWith(0, e.state.doc.content.size, d.startDoc.content));
+      setQuiet(false);
+      const tr = e.state.tr.replaceWith(0, e.state.doc.content.size, final.content);
+      // Dropped next to a list of the same kind: one list again.
+      const node = tr.doc.nodeAt(at);
+      const listPos = node && /List$/.test(node.type.name) ? at : r && /List$/.test(r.g.node.type.name) ? r.g.start - 1 : null;
+      if (listPos !== null) joinListsAround(tr, listPos);
+      tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(tr.mapping.map(at) + 1, tr.doc.content.size))));
+      e.view.dispatch(tr.setMeta(blockKey, null));
+    } else setBlockSel(e.view, null);
+    if (!touch.current) e.commands.focus();
   };
+  const onGripUp = () => finishDrag(true);
 
   /* ----- Block menu (⌘/ or click the handle) ----- */
 
@@ -908,15 +952,7 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
             onPointerDown={onGripDown}
             onPointerMove={onGripMove}
             onPointerUp={onGripUp}
-            onPointerCancel={() => {
-              const e = editorRef.current;
-              if (e && dragRef.current) doms(e, dragRef.current).forEach((el) => el.classList.remove("sn-dragging"));
-              dragRef.current = null;
-              setLine(null);
-              ghost.current?.remove();
-              ghost.current = null;
-              setHeld(false);
-            }}
+            onPointerCancel={() => finishDrag(false)}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden>
               {[6, 12, 18].map((y) => (
@@ -945,7 +981,6 @@ export default function StudyNote({ html, onChange, label, onAsk }: Props) {
         </div>
       )}
 
-      {line && <div className="sn-dropline" style={{ top: line.top, left: line.left, width: line.width }} />}
 
       {menu && (
         <div className="sn-menu" style={{ left: menu.x, top: menu.y }}>

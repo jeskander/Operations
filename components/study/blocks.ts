@@ -193,6 +193,70 @@ const blockSelPlugin = new Plugin<BlockSel | null>({
   },
 });
 
+/* ---------- Dragging: the block moves through the note as you drag ---------- */
+
+/** While dragging, each little move stays out of Undo; the drop is one step. */
+const quiet = { on: false };
+export const setQuiet = (on: boolean) => {
+  quiet.on = on;
+};
+const quietPlugin = new Plugin({
+  filterTransaction(tr) {
+    if (quiet.on && tr.docChanged) tr.setMeta("addToHistory", false);
+    return true;
+  },
+});
+
+/** The list at pos joins the list of the same kind and indent just before or after it. */
+export function joinListsAround(tr: Transaction, pos: number) {
+  const node = tr.doc.nodeAt(pos);
+  if (!node) return;
+  const same = (n: PMNode | null | undefined) => !!n && n.type === node.type && (n.attrs.indent ?? 0) === (node.attrs.indent ?? 0);
+  const end = pos + node.nodeSize;
+  if (same(tr.doc.resolve(end).nodeAfter)) tr.join(end);
+  if (same(tr.doc.resolve(pos).nodeBefore)) tr.join(pos);
+}
+
+export const selectedBlocks = (state: EditorState) => selectedRange(state);
+const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
+
+/**
+ * The block(s) a..b are at the top or bottom edge of a toggle, callout or list: step them out of it,
+ * to just before it (dir -1) or just after it (dir 1). Returns where the first of them now starts, or null.
+ */
+export function exitGroup(tr: Transaction, g: Group, a: number, b: number, dir: -1 | 1): number | null {
+  if (!g.start) return null; // already in the note itself
+  const holder = g.node.type.name;
+  const $ = tr.doc.resolve(g.start);
+  let outer: number; // depth of the node to step out of
+  if (holder === "detailsContent") outer = $.depth - 1;
+  else if (holder === "callout") outer = $.depth;
+  else if (LISTS.has(holder) && HOLDS.has($.node($.depth - 1).type.name)) outer = $.depth;
+  else return null;
+  const outerFrom = $.before(outer);
+  const outerTo = $.after(outer);
+  const from = childPos(g, a);
+  const to = childPos(g, b + 1);
+  let moved = tr.doc.slice(from, to).content;
+  if (LISTS.has(holder)) moved = Fragment.from(g.node.type.create({ ...g.node.attrs }, moved));
+  const all = a === 0 && b === g.node.childCount - 1;
+  if (all && LISTS.has(holder)) {
+    // The whole list: the list itself is what moves.
+    const prev = $.node(outer - 1);
+    const index = $.index(outer - 1);
+    const t = dir < 0 ? index - 1 : index + 2;
+    if (t < 0 || t > prev.childCount) return null;
+    const pg: Group = { start: outer - 1 === 0 ? 0 : $.start(outer - 1), node: prev };
+    const first = moveRange(tr, pg, index, index, t);
+    return first === null ? null : childPos(groupAt(tr.doc, pg.start), first);
+  }
+  if (all) tr.replaceWith(from, to, tr.doc.type.schema.nodes.paragraph.create());
+  else tr.delete(from, to);
+  const at = dir < 0 ? outerFrom : tr.mapping.map(outerTo);
+  tr.insert(at, moved);
+  return at;
+}
+
 /* ---------- Commands on the block the cursor is in ---------- */
 
 const current = (state: EditorState) => blockAt(state.doc, state.selection.from);
@@ -364,9 +428,57 @@ function nest(view: EditorView, by: 1 | -1): boolean {
   return true;
 }
 
+/** One step of indent at most, for any block. */
+const MAX_INDENT = 1;
+
 const INDENTED = ["paragraph", "heading", "blockquote", "codeBlock", "callout", "bulletList", "orderedList", "taskList", "table", "details"];
 
 /** Tab / ⇧Tab (and the phone's indent buttons): nest list items, go into or out of a toggle, else step in or out (up to 4). */
+/** A list's first point, right under a toggle (or callout): it goes inside, at the end, joining a list there. */
+function nestItem(view: EditorView, di: number, du: number): boolean {
+  const { state } = view;
+  const { $from } = state.selection;
+  const list = $from.node(du);
+  const item = $from.node(di);
+  const listPos = $from.before(du);
+  const parent = $from.node(du - 1);
+  const prev = parent.child($from.index(du - 1) - 1);
+  const prevPos = listPos - prev.nodeSize;
+  if (prev.type.name !== "details" && prev.type.name !== "callout") return false;
+  const offset = state.selection.from - $from.before(di);
+  const tr = state.tr;
+  // Out of its list first (the list goes if that was its only point).
+  const itemFrom = $from.before(di);
+  if (list.childCount === 1) tr.delete(listPos, listPos + list.nodeSize);
+  else tr.delete(itemFrom, itemFrom + item.nodeSize);
+  // Then in at the end of the toggle's inside, replacing a blank line, or joining a list of the same kind.
+  let inside: PMNode;
+  let insideStart: number;
+  if (prev.type.name === "details") {
+    tr.setNodeMarkup(prevPos, undefined, { ...prev.attrs, open: true });
+    inside = prev.child(1);
+    insideStart = prevPos + 1 + prev.child(0).nodeSize + 1;
+  } else {
+    inside = prev;
+    insideStart = prevPos + 1;
+  }
+  const insideEnd = insideStart + inside.content.size;
+  const last = inside.lastChild;
+  let at: number;
+  if (inside.childCount === 1 && last && last.isTextblock && last.content.size === 0) {
+    tr.replaceWith(insideStart, insideEnd, list.type.create({ ...list.attrs, indent: 0 }, item));
+    at = insideStart + 1;
+  } else if (last && last.type === list.type) {
+    tr.insert(insideEnd - 1, item);
+    at = insideEnd - 1;
+  } else {
+    tr.insert(insideEnd, list.type.create({ ...list.attrs, indent: 0 }, item));
+    at = insideEnd + 1;
+  }
+  view.dispatch(tr.setSelection(near(tr, at + offset)).scrollIntoView()); // at: where the point now starts
+  return true;
+}
+
 export function indentStep(editor: Editor, by: 1 | -1): boolean {
   const { state, view } = editor;
   const { $from } = state.selection;
@@ -381,7 +493,7 @@ export function indentStep(editor: Editor, by: 1 | -1): boolean {
   const unit = $from.node(du);
   const unitPos = $from.before(du);
   const setIndent = (pos: number, node: PMNode, indent: number) => {
-    indent = Math.max(0, Math.min(4, indent));
+    indent = Math.max(0, Math.min(MAX_INDENT, indent));
     if (!INDENTED.includes(node.type.name) || indent === (node.attrs.indent ?? 0)) return;
     const tr = view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, indent });
     if (/List$/.test(node.type.name)) {
@@ -401,13 +513,14 @@ export function indentStep(editor: Editor, by: 1 | -1): boolean {
     if (by > 0) {
       if (editor.commands.sinkListItem(item.type.name)) return true;
       if (!topList) return true; // first item of a nested list: nothing to nest under
+      if ($from.index(du - 1) > 0 && nestItem(view, di, du)) return true; // under a toggle: into it
       // The list's first item: indent just this item, by moving it into its own indented list.
       if (list.childCount > 1) {
         const tr = state.tr;
         const itemFrom = $from.before(di);
         const offset = state.selection.from - itemFrom;
         tr.delete(itemFrom, itemFrom + item.nodeSize);
-        tr.insert(unitPos, list.type.create({ ...list.attrs, indent: Math.min(4, (list.attrs.indent ?? 0) + 1) }, item));
+        tr.insert(unitPos, list.type.create({ ...list.attrs, indent: Math.min(MAX_INDENT, (list.attrs.indent ?? 0) + 1) }, item));
         view.dispatch(tr.setSelection(near(tr, unitPos + 1 + offset)));
         return true;
       }
@@ -495,16 +608,26 @@ export const TypedBlocks = Extension.create({
 export const BlockSelection = Extension.create({
   name: "snBlockSelection",
   priority: 1100,
-  addProseMirrorPlugins: () => [blockSelPlugin],
+  addProseMirrorPlugins: () => [blockSelPlugin, quietPlugin],
 });
 
 /** Leave a toggle or to-do list first, so any block can turn into any other. */
 export function plain(editor: Editor) {
-  const { $from } = editor.state.selection;
-  for (let d = $from.depth; d > 0; d--) {
-    const n = $from.node(d).type.name;
-    if (n === "details") editor.chain().focus().unsetDetails().run();
-    if (n === "taskItem") editor.chain().focus().liftListItem("taskItem").run();
+  // A toggle turns into something else only when the cursor is in its title, never because a line inside it does.
+  if (editor.state.selection.$from.parent.type.name === "detailsSummary") editor.chain().focus().unsetDetails().run();
+  // Take this line out of its list(s), but not out of the toggle or callout around them.
+  for (let i = 0; i < 6; i++) {
+    const { $from } = editor.state.selection;
+    let item: PMNode | null = null;
+    for (let d = $from.depth; d > 0; d--) {
+      const n = $from.node(d);
+      if (ITEM.has(n.type.name)) {
+        item = n;
+        break;
+      }
+      if (HOLDS.has(n.type.name)) break;
+    }
+    if (!item || !editor.chain().focus().liftListItem(item.type.name).run()) break;
   }
   return editor.chain().focus().clearNodes();
 }
